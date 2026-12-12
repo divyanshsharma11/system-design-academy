@@ -5,6 +5,8 @@ Learn system design on your computer. The first two lessons cover design fundame
 [![npm version](https://img.shields.io/npm/v/system-design-academy)](https://www.npmjs.com/package/system-design-academy)
 [![npm downloads](https://img.shields.io/npm/dm/system-design-academy)](https://www.npmjs.com/package/system-design-academy)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Node.js](https://img.shields.io/node/v/system-design-academy)](https://nodejs.org/)
+[![CI](https://github.com/divyanshsharma11/system-design-academy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/divyanshsharma11/system-design-academy/actions/workflows/ci.yml)
 
 ## Screenshots
 
@@ -30,11 +32,17 @@ Open <http://127.0.0.1:4317>. Press **Ctrl+C** to stop the app. If PowerShell bl
 
 ## Run the npm package
 
-Once the package is on npm, run `npx system-design-academy`. To try it from this repo, build and run the tarball:
+Use Node.js 24 or later.
+
+```sh
+npx system-design-academy
+```
+
+To test the package from this repo, run `npm pack` and use the filename it prints. For example, if the filename is `system-design-academy-0.1.3.tgz`:
 
 ```sh
 npm pack
-npm exec --package ./system-design-academy-0.1.0.tgz -- system-design-academy
+npm exec --package ./system-design-academy-0.1.3.tgz -- system-design-academy
 ```
 
 `npm pack` builds the frontend. After installation, the app works offline. External readings still need an internet connection.
