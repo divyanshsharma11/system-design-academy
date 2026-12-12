@@ -2,6 +2,22 @@
 
 A local-first System Design workbook. This foundations preview includes two source-reviewed lessons, written assignments, assessments, revision, and portable SQLite progress. The app runs on loopback and requires Node.js 24 or later.
 
+## Screenshots
+
+Captured from the running app with sample progress.
+
+**Dashboard** · See the current lesson, completion, assessment scores, and design tracks.
+
+![Learning dashboard showing Day 2 unlocked after completing Day 1](docs/screenshots/dashboard.png)
+
+**Lesson** · Work through learning objectives, a study checklist, and the interactive HTTPS request walkthrough.
+
+![Day 2 lesson showing the HTTPS request walkthrough and study checklist](docs/screenshots/lesson.png)
+
+**Assessment** · Take the daily quiz and submit written responses for rubric review.
+
+![Day 1 assessment before submission with objective questions and lesson progress](docs/screenshots/assessment.png)
+
 ## Run from source
 
 ```sh
