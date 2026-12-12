@@ -1,7 +1,7 @@
 {
   "name": "system-design-academy",
   "version": "0.1.0",
-  "description": "A local-first System Design workbook with lessons, assessments, and SQLite progress.",
+  "description": "System design lessons and quizzes. Study offline and save your progress in SQLite.",
   "license": "MIT",
   "type": "module",
   "bin": {

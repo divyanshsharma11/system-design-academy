@@ -31,11 +31,23 @@ function Academy() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const lessonDirty = useRef(false);
+  const currentRoute = useRef(readRoute());
   const [loadKey, setLoadKey] = useState(0);
 
   useEffect(() => {
     const onHash = () => {
-      setRoute(readRoute());
+      const next = readRoute();
+      const current = currentRoute.current;
+      if (lessonDirty.current && (next.page !== 'lesson' || next.id !== current.id)
+        && !window.confirm('You have unsaved lesson changes. Leave without saving?')) {
+        const tab = current.tab ? '/' + current.tab : '';
+        window.history.replaceState(null, '', '#lesson/' + current.id + tab);
+        return;
+      }
+      if (next.page !== 'lesson' || next.id !== current.id) lessonDirty.current = false;
+      currentRoute.current = next;
+      setRoute(next);
       window.scrollTo(0, 0);
     };
     window.addEventListener('hashchange', onHash);
@@ -88,7 +100,8 @@ function Academy() {
       sources: <Sources {...props} />,
       settings: <Settings {...props} restore={backup => write('/backup', 'PUT', { backup })} />,
       lesson: activeLesson ? <Lesson key={activeLesson.id} {...props} lesson={activeLesson}
-        tab={route.tab} loadAssessment={() => request('/lessons/' + route.id + '/assessment')} /> : null
+        tab={route.tab} onDirtyChange={dirty => { lessonDirty.current = dirty; }}
+        loadAssessment={() => request('/lessons/' + route.id + '/assessment')} /> : null
     };
     view = pages[route.page] || <section className="panel"><h1>Page unavailable</h1><a href="#dashboard">Return to dashboard</a></section>;
   }

@@ -1,8 +1,20 @@
 # System Design Academy
 
-A local-first System Design workbook. This foundations preview includes two source-reviewed lessons, written assignments, assessments, revision, and portable SQLite progress. The app runs on loopback and requires Node.js 24 or later.
+Learn system design on your computer. The first two lessons cover design fundamentals and what happens between an HTTPS request and its response. Work through the checklist, write a design, and take a quiz. Progress is saved locally in SQLite.
+
+## Screenshots
+
+Screenshots from a sample study session.
+
+![Learning dashboard showing Day 2 unlocked after completing Day 1](docs/screenshots/dashboard.png)
+
+![Day 2 lesson showing the HTTPS request walkthrough and study checklist](docs/screenshots/lesson.png)
+
+![Day 1 assessment before submission with objective questions and lesson progress](docs/screenshots/assessment.png)
 
 ## Run from source
+
+Use Node.js 24 or later.
 
 ```sh
 npm ci
@@ -10,19 +22,26 @@ npm run build
 npm start
 ```
 
-Open <http://127.0.0.1:4317>. Press **Ctrl+C** in the terminal to stop the app. On Windows PowerShell, use `npm.cmd` if your execution policy blocks the `npm` script.
+Open <http://127.0.0.1:4317>. Press **Ctrl+C** to stop the app. If PowerShell blocks `npm`, use `npm.cmd` for the commands above.
 
 ## Run the npm package
 
-After registry publication, run `npx system-design-academy`. To try a local build, run `npm pack` and then `npm exec --package ./system-design-academy-0.1.0.tgz -- system-design-academy`. `npm pack` builds the web assets before creating the tarball. Downloading npm dependencies and opening external readings require internet access. The installed app and its local database work offline.
+Once the package is on npm, run `npx system-design-academy`. To try it from this repo, build and run the tarball:
+
+```sh
+npm pack
+npm exec --package ./system-design-academy-0.1.0.tgz -- system-design-academy
+```
+
+`npm pack` builds the frontend. After installation, the app works offline. External readings still need an internet connection.
 
 ## Progress and backups
 
-Day 1 covers design fundamentals. Day 2 traces a client–server request and unlocks after the required activities and a passing assessment. Written reviews are recorded separately from objective scores.
+Day 2 unlocks when you finish Day 1's study tasks, review your assignment, and pass the quiz. You can also save written feedback using the assignment rubric.
 
-The app stores progress in `system-design-academy/academy.sqlite` under your local data directory. The defaults are `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS, and `$XDG_DATA_HOME` or `~/.local/share` on Linux. Set `ACADEMY_DB` for a custom database path and `ACADEMY_PORT` for a custom port. `system-design-academy progress` prints the local record for tutor review and includes saved learner text.
+The database is `system-design-academy/academy.sqlite` under your local data directory. On Windows that's `%LOCALAPPDATA%`, on macOS it's `~/Library/Application Support`, and on Linux it's `$XDG_DATA_HOME` or `~/.local/share`. Set `ACADEMY_DB` to use a different database file or `ACADEMY_PORT` to use a different port. `system-design-academy progress` prints your saved progress, including written work.
 
-Use **Settings → Download backup** before switching installations. In the new installation, select the JSON backup and confirm restore. The app also accepts the version 1 progress export from the original reference HTML.
+Use **Settings → Download backup** to export your progress as JSON. To restore it, choose the file in Settings and confirm. The app also accepts version 1 progress exports from the original HTML app.
 
 ## Development
 

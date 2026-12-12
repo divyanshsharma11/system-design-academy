@@ -1,7 +1,16 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { publicCurriculum } from './curriculum.js';
-import { applyAction, assessmentFor, assert, InputError, isReady, isUnlocked, getRecord, summarize } from './progress.js';
+import {
+  applyAction,
+  assessmentFor,
+  assert,
+  getRecord,
+  InputError,
+  isReady,
+  isUnlocked,
+  summarize
+} from './progress.js';
 import { makeBackup, parseBackup } from './backup.js';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -13,7 +22,9 @@ export function createApp(store, curriculum) {
   app.use((req, res, next) => {
     const allowed = ['127.0.0.1', 'localhost'].map(host => host + ':' + req.socket.localPort);
     const host = req.headers.host;
-    if (!allowed.includes(host)) return res.status(403).json({ error: 'Use the local Academy address.' });
+    if (!allowed.includes(host)) {
+      return res.status(403).json({ error: 'Use the local Academy address.' });
+    }
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'no-referrer');
     res.set('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
