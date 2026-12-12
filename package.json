@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "System design lessons and quizzes. Study offline and save your progress in SQLite.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/divyanshsharma11/system-design-academy.git"
+  },
   "type": "module",
   "bin": {
     "system-design-academy": "bin/system-design-academy.js"
