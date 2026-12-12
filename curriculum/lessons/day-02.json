@@ -1,0 +1,336 @@
+{
+  "id": "day-02",
+  "day": 2,
+  "revision": 1,
+  "requires": [
+    "day-01"
+  ],
+  "tracks": [
+    "HLD"
+  ],
+  "title": "Client–Server Architecture and Request–Response Lifecycle",
+  "summary": "Follow a request through name resolution, transport, application logic and a response you can inspect.",
+  "minutes": 105,
+  "objectives": [
+    "Trace a cold HTTPS request and identify stages affected by caching and reuse.",
+    "Identify the HTTP roles, method, target, fields, content and response status.",
+    "Compare static and dynamic responses and distinguish HTTP semantics from session state.",
+    "Explain what a timeout reveals about the outcome of a write."
+  ],
+  "tasks": [
+    {
+      "id": "resolve",
+      "label": "Client, DNS and connection",
+      "description": "Draw the cold request path and mark stages that reuse can skip.",
+      "topics": [
+        "roles",
+        "connection"
+      ]
+    },
+    {
+      "id": "messages",
+      "label": "Messages and server processing",
+      "description": "Trace success, missing resource and unexpected failure.",
+      "topics": [
+        "messages",
+        "processing"
+      ]
+    },
+    {
+      "id": "state",
+      "label": "State and failure boundaries",
+      "description": "Trace a lost response and a request routed to another instance.",
+      "topics": [
+        "state"
+      ]
+    }
+  ],
+  "resources": [
+    "mdn",
+    "web",
+    "dns",
+    "tls",
+    "http",
+    "quic",
+    "session",
+    "devtools"
+  ],
+  "concepts": [
+    {
+      "id": "roles",
+      "title": "Client, server and intermediaries",
+      "definition": "The client initiates an HTTP request and the server provides a response. The roles are relative to an interaction.",
+      "mechanism": "A client sends a request directly or through intermediaries. An intermediary can forward a request or answer from information it already has.",
+      "example": "The appointment backend serves the browser and can act as a client while calling another service.",
+      "tradeoffs": "A contract lets implementations change independently. A remote call adds latency and a failure boundary.",
+      "use": "Label who starts each exchange and who returns its result.",
+      "avoid": "Avoid assigning a process a single global role when it participates in multiple hops.",
+      "misconception": "A server role does not imply a single machine or a direct connection to the origin.",
+      "refs": [
+        "mdn",
+        "http"
+      ]
+    },
+    {
+      "id": "connection",
+      "title": "DNS, transport and TLS",
+      "definition": "DNS retrieves name records. Transport carries data. TLS establishes cryptographic protection and normally authenticates the HTTPS server.",
+      "mechanism": "For a cold HTTPS connection using HTTP/1.1 or HTTP/2 over TCP, resolve the host, open TCP, negotiate TLS and exchange HTTP messages. DNS can reuse an unexpired cached answer and a client can reuse an eligible connection.",
+      "example": "A first visit to appointments.example may incur lookup and handshake costs. Later requests may reuse setup.",
+      "tradeoffs": "Caching avoids network exchanges and can delay noticing DNS changes. TLS protects the endpoint-to-endpoint connection, which may end at an intermediary.",
+      "use": "Use the cold sequence to locate DNS, connection and handshake failures.",
+      "avoid": "Avoid applying the TCP sequence to HTTP/3, which uses QUIC.",
+      "misconception": "DNS does not encrypt traffic. A certificate failure can prevent any HTTP status from reaching the browser.",
+      "refs": [
+        "dns",
+        "tls",
+        "mdn",
+        "quic"
+      ]
+    },
+    {
+      "id": "messages",
+      "title": "HTTP request and response semantics",
+      "definition": "A request provides method, target, fields and possibly content. A response provides a status, fields and possibly content.",
+      "mechanism": "The server interprets the method and target then sends the selected outcome. HTTP versions encode the exchanged information differently.",
+      "example": "GET /appointments/42 can produce 200 with JSON, 404 when absent or 500 for unexpected processing failure.",
+      "tradeoffs": "Status semantics help clients respond to outcomes. A status alone rarely identifies which dependency caused a problem.",
+      "use": "Choose method and status to match the operation. Describe response content in the API contract.",
+      "avoid": "Avoid assuming a network timeout delivered an HTTP 500.",
+      "misconception": "A 200 with a representation is one success case for GET. Conditional requests can have different outcomes.",
+      "refs": [
+        "http",
+        "mdn"
+      ]
+    },
+    {
+      "id": "processing",
+      "title": "Static assets and dynamic handling",
+      "definition": "A static asset can be served from stored bytes. Dynamic content is generated using request inputs or other state.",
+      "mechanism": "A server routes the request. A dynamic handler can validate input, enforce authorization, look up data and serialize a result.",
+      "example": "A CSS file can be served as stored. An appointment handler uses the record to generate JSON.",
+      "tradeoffs": "Fixed files are simple to distribute. Dynamic responses can enforce current rules and personalize content at the cost of extra processing.",
+      "use": "Use fixed assets for fixed content and dynamic handlers for answers that depend on application state.",
+      "avoid": "Avoid a database read if a valid cached representation safely meets the request.",
+      "misconception": "Dynamic responses can be cached if policy, cache keys, freshness and privacy allow it.",
+      "refs": [
+        "web",
+        "mdn"
+      ]
+    },
+    {
+      "id": "state",
+      "title": "Stateless semantics, sessions and retries",
+      "definition": "HTTP request semantics are independent of prior messages on the same connection. The application can still maintain session and business state.",
+      "mechanism": "A request can carry a session identifier resolved in shared storage. A lost response leaves the result of a write uncertain.",
+      "example": "A booking may commit even though the browser times out. An instance using shared session data can handle another instance's session.",
+      "tradeoffs": "Shared state supports flexible routing and adds a dependency. Write deduplication requires storage and clear expiry behavior.",
+      "use": "Use bounded retries when the method or application contract makes repeats safe. Reconcile unclear write outcomes.",
+      "avoid": "Avoid automatic retries for non-idempotent writes unless the contract or delivery evidence makes the retry safe.",
+      "misconception": "Idempotency describes intended effects of repeated requests. Response bodies may differ.",
+      "refs": [
+        "http",
+        "session",
+        "mdn"
+      ]
+    }
+  ],
+  "diagram": {
+    "caption": "Illustrative cold HTTPS request over TCP",
+    "steps": [
+      "Browser obtains an address via DNS",
+      "Client opens TCP and negotiates TLS",
+      "Client sends a GET request",
+      "Backend handles the request and reads data",
+      "Client receives status and optional content"
+    ]
+  },
+  "assignment": {
+    "title": "Trace GET /appointments/42",
+    "brief": "Use the Academy demo or implement a small Node endpoint. The demo uses loopback HTTP. Show DNS and TLS separately in your public HTTPS diagram.",
+    "requirements": [
+      "Draw a sequence diagram and annotate success, absence and unexpected processing failure.",
+      "Use DevTools Network with the demo paths below. Record method, URL and status. Omit cookies and authentication data.",
+      "Explain a process-local session failure and the risk of retrying a timed-out write.",
+      "Optional: implement the read handler using an in-memory record."
+    ],
+    "rubric": [
+      "Roles and message direction are clear",
+      "Status codes match each outcome",
+      "Observed local traffic is distinguished from public HTTPS",
+      "Session and timeout explanations identify the evidence available"
+    ]
+  },
+  "questions": [
+    {
+      "id": "d2-dns",
+      "topic": "connection",
+      "type": "single",
+      "prompt": "Which layer obtains IP address records for a domain?",
+      "options": [
+        {
+          "id": "1",
+          "label": "HTTP"
+        },
+        {
+          "id": "2",
+          "label": "DNS"
+        },
+        {
+          "id": "3",
+          "label": "The booking table"
+        },
+        {
+          "id": "4",
+          "label": "TLS"
+        }
+      ],
+      "key": [
+        "2"
+      ],
+      "explanation": "A DNS resolver retrieves resource records and may use a cached answer.",
+      "refs": [
+        "dns"
+      ]
+    },
+    {
+      "id": "d2-flow",
+      "topic": "connection",
+      "type": "multiple",
+      "prompt": "Which can bypass stages of a cold TCP-based HTTPS sequence?",
+      "options": [
+        {
+          "id": "1",
+          "label": "A usable cached DNS answer"
+        },
+        {
+          "id": "2",
+          "label": "An eligible existing connection"
+        },
+        {
+          "id": "3",
+          "label": "A 404 on an unrelated URI"
+        },
+        {
+          "id": "4",
+          "label": "A JSON Content-Type field"
+        }
+      ],
+      "key": [
+        "1",
+        "2"
+      ],
+      "explanation": "Cached DNS avoids a new lookup exchange. Connection reuse avoids fresh setup.",
+      "refs": [
+        "dns",
+        "mdn"
+      ]
+    },
+    {
+      "id": "d2-status",
+      "topic": "messages",
+      "type": "single",
+      "prompt": "The handler reports the appointment has no current representation. Which code fits?",
+      "options": [
+        {
+          "id": "1",
+          "label": "201"
+        },
+        {
+          "id": "2",
+          "label": "200"
+        },
+        {
+          "id": "3",
+          "label": "404"
+        },
+        {
+          "id": "4",
+          "label": "500"
+        }
+      ],
+      "key": [
+        "3"
+      ],
+      "explanation": "404 fits the requested resource being absent in the stated scenario.",
+      "refs": [
+        "http"
+      ]
+    },
+    {
+      "id": "d2-state",
+      "topic": "state",
+      "type": "truefalse",
+      "prompt": "HTTP stateless semantics forbid storing application sessions.",
+      "options": [
+        {
+          "id": "1",
+          "label": "True"
+        },
+        {
+          "id": "2",
+          "label": "False"
+        }
+      ],
+      "key": [
+        "2"
+      ],
+      "explanation": "An application can use a session identifier and maintain session data independently of connection history.",
+      "refs": [
+        "http",
+        "mdn"
+      ]
+    },
+    {
+      "id": "d2-timeout",
+      "topic": "state",
+      "type": "single",
+      "prompt": "A booking POST times out with no response. What do you know?",
+      "options": [
+        {
+          "id": "1",
+          "label": "The booking failed"
+        },
+        {
+          "id": "2",
+          "label": "The booking committed"
+        },
+        {
+          "id": "3",
+          "label": "No response arrived before the deadline, and the write outcome is unknown"
+        },
+        {
+          "id": "4",
+          "label": "The server returned HTTP 500"
+        }
+      ],
+      "key": [
+        "3"
+      ],
+      "explanation": "The server could have committed while the response was lost. A retry needs an appropriate safety contract.",
+      "refs": [
+        "http"
+      ]
+    }
+  ],
+  "written": [
+    {
+      "id": "d2-theory",
+      "prompt": "How do connection reuse and shared session storage address different concerns?",
+      "rubric": [
+        "Connection setup cost",
+        "Session lookup across instances",
+        "Separation of connection and application state"
+      ]
+    },
+    {
+      "id": "d2-design",
+      "prompt": "Trace a cold HTTPS GET. Then show how a lost response changes your reasoning for a booking POST.",
+      "rubric": [
+        "Orders the scoped path",
+        "Distinguishes network and application outcomes",
+        "Recognizes write uncertainty"
+      ]
+    }
+  ]
+}

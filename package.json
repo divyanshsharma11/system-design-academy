@@ -1,0 +1,38 @@
+{
+  "name": "system-design-academy",
+  "version": "0.1.0",
+  "description": "A local-first System Design workbook with lessons, assessments, and SQLite progress.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "system-design-academy": "bin/system-design-academy.js"
+  },
+  "files": [
+    "bin/",
+    "dist/",
+    "server/",
+    "curriculum/",
+    "openapi.json"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "vite build",
+    "prepack": "npm run build -- --logLevel error",
+    "start": "node bin/system-design-academy.js",
+    "test": "node --test tests/academy.test.js",
+    "test:browser": "node tests/browser.js",
+    "test:package": "node --test tests/package.test.js",
+    "progress": "node bin/system-design-academy.js progress"
+  },
+  "dependencies": {
+    "express": "^5"
+  },
+  "devDependencies": {
+    "react": "^19",
+    "react-dom": "^19",
+    "vite": "^7",
+    "playwright-core": "^1"
+  }
+}
