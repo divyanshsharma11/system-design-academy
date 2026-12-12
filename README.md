@@ -6,11 +6,11 @@ Learn system design on your computer. The first two lessons cover design fundame
 
 Screenshots from a sample study session.
 
-![Learning dashboard showing Day 2 unlocked after completing Day 1](docs/screenshots/dashboard.png)
+![Learning dashboard showing Day 2 unlocked after completing Day 1](https://raw.githubusercontent.com/divyanshsharma11/system-design-academy/main/docs/screenshots/dashboard.png)
 
-![Day 2 lesson showing the HTTPS request walkthrough and study checklist](docs/screenshots/lesson.png)
+![Day 2 lesson showing the HTTPS request walkthrough and study checklist](https://raw.githubusercontent.com/divyanshsharma11/system-design-academy/main/docs/screenshots/lesson.png)
 
-![Day 1 assessment before submission with objective questions and lesson progress](docs/screenshots/assessment.png)
+![Day 1 assessment before submission with objective questions and lesson progress](https://raw.githubusercontent.com/divyanshsharma11/system-design-academy/main/docs/screenshots/assessment.png)
 
 ## Run from source
 
