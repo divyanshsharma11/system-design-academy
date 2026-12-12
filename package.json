@@ -1,7 +1,15 @@
 {
   "name": "system-design-academy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "System design lessons and quizzes. Study offline and save your progress in SQLite.",
+  "keywords": [
+    "system-design",
+    "learning",
+    "architecture",
+    "quiz",
+    "offline",
+    "sqlite"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",

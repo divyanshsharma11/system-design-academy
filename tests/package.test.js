@@ -78,7 +78,7 @@ test('npm tarball includes only the distribution and starts with durable per-use
 
   const installed = join(consumer, 'node_modules', packageName);
   const readme = readFileSync(join(installed, 'README.md'), 'utf8');
-  const images = [...readme.matchAll(/!\[[^\]]*\]\((docs\/screenshots\/[^)]+)\)/g)];
+  const images = [...readme.matchAll(/!\[[^\]]*\]\(https:\/\/raw\.githubusercontent\.com\/divyanshsharma11\/system-design-academy\/main\/(docs\/screenshots\/[^)]+)\)/g)];
   assert.equal(images.length, 3);
   for (const [, imagePath] of images) {
     assert.ok(files.includes(imagePath), 'Screenshot missing from tarball: ' + imagePath);
