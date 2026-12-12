@@ -1,0 +1,313 @@
+{
+  "id": "day-01",
+  "day": 1,
+  "revision": 1,
+  "requires": [],
+  "tracks": [
+    "HLD",
+    "LLD"
+  ],
+  "title": "Introduction to System Design and Fundamentals",
+  "summary": "Turn a booking idea into testable requirements, component boundaries and a design you can defend.",
+  "minutes": 95,
+  "objectives": [
+    "Write observable requirements and measurable quality targets.",
+    "Describe a system at both the component and implementation levels.",
+    "Calculate throughput and distinguish it from latency and scalability.",
+    "Specify an invariant for concurrent requests to book one slot."
+  ],
+  "tasks": [
+    {
+      "id": "views",
+      "label": "Architecture and design views",
+      "description": "Trace the booking flow and identify one HLD decision and one LLD decision.",
+      "topics": [
+        "views"
+      ]
+    },
+    {
+      "id": "requirements",
+      "label": "Requirements and performance",
+      "description": "Write a quality scenario and calculate sample throughput.",
+      "topics": [
+        "requirements",
+        "performance"
+      ]
+    },
+    {
+      "id": "invariant",
+      "label": "Trade-offs and invariants",
+      "description": "Trace two simultaneous requests for one slot.",
+      "topics": [
+        "invariant"
+      ]
+    }
+  ],
+  "resources": [
+    "sei",
+    "hld",
+    "lld",
+    "sre",
+    "scaling",
+    "unique"
+  ],
+  "concepts": [
+    {
+      "id": "views",
+      "title": "System design, HLD and LLD",
+      "definition": "Design translates behavior and constraints into a workable structure. This Academy uses HLD for component responsibilities and LLD for detailed contracts.",
+      "mechanism": "Trace a use case across boundaries, then describe an individual component's inputs, outputs and failure behavior.",
+      "example": "HLD places browser, service and database on the path. LLD defines reserve(slotId, userId) and its conflict result.",
+      "tradeoffs": "A component view clarifies ownership but hides races. A detailed contract exposes edge cases but can lock in implementation too early.",
+      "use": "Start with the end-to-end path, then detail the places where correctness matters.",
+      "avoid": "Delay full class diagrams while use cases and boundaries still change.",
+      "misconception": "HLD and LLD can both cover interfaces at different levels. The naming boundary varies.",
+      "refs": [
+        "hld",
+        "lld",
+        "sei"
+      ]
+    },
+    {
+      "id": "requirements",
+      "title": "Functional and quality requirements",
+      "definition": "Functional requirements describe supported behavior. Quality requirements specify properties of that behavior under stated conditions.",
+      "mechanism": "Name the actor, action, operating conditions and expected response. Define how to measure the result.",
+      "example": "A patient can book a slot. Hypothetical quality goal: at least 95% of valid booking requests finish within 300 ms over a 15-minute test at 40 requests/s.",
+      "tradeoffs": "Specific targets support comparison. An unrepresentative workload can hide bursts or failures, and strict goals can raise cost.",
+      "use": "Write measurable goals for user-visible behavior before choosing components.",
+      "avoid": "Avoid presenting an unmeasured goal as an observed benchmark.",
+      "misconception": "Redis is a design choice unless independently mandated. A vague goal such as «fast» still needs an operational definition.",
+      "refs": [
+        "sei",
+        "sre"
+      ]
+    },
+    {
+      "id": "performance",
+      "title": "Latency, throughput and scaling",
+      "definition": "Latency is elapsed time per operation. Throughput is completed work per unit time. Scalability concerns capacity as demand and resources change.",
+      "mechanism": "Measure durations and count completions in a window. Compare these measurements at several workloads. Scale up with a larger machine or out with additional machines.",
+      "example": "600 completions in 10 seconds give 60 completions/s over that interval. The result contains no per-request latency information.",
+      "tradeoffs": "Scale-out can distribute independent work, but a shared database can still limit capacity. Scale-up adds resources within a machine's capacity ceiling.",
+      "use": "Measure tail latency or count deadline misses when slow requests matter. Define what counts as a completion.",
+      "avoid": "Avoid inferring per-request latency from aggregate throughput when operations overlap.",
+      "misconception": "A lower mean latency can coexist with more requests missing a deadline.",
+      "refs": [
+        "sre",
+        "scaling"
+      ]
+    },
+    {
+      "id": "invariant",
+      "title": "Data invariants and trade-offs",
+      "definition": "An invariant holds after every valid state change. Here, at most one committed booking may reference each non-null fixed slot ID.",
+      "mechanism": "Enforce UNIQUE and NOT NULL at the booking write boundary. If two inserts target the same slot and one commits, handle the resulting conflict.",
+      "example": "Two requests read an available slot before either writes. The database constraint prevents duplicate committed bookings.",
+      "tradeoffs": "Database enforcement works across workers. Contention and conflict handling become part of the design. Caching reads can add freshness concerns.",
+      "use": "Use a unique slot key when slot identity captures the entire exclusivity rule.",
+      "avoid": "Use a different invariant if arbitrary overlapping intervals are allowed. Design cancellation and rebooking separately if added.",
+      "misconception": "A preliminary availability check alone leaves a race. Distinct slot IDs can still describe overlapping intervals if the data model permits them.",
+      "refs": [
+        "unique",
+        "sei"
+      ]
+    }
+  ],
+  "diagram": {
+    "caption": "Booking flow and write boundary",
+    "steps": [
+      "Browser sends reservation",
+      "Service validates and attempts insert",
+      "Database enforces unique slot",
+      "Service returns success or conflict"
+    ]
+  },
+  "assignment": {
+    "title": "Design a fixed-slot booking system",
+    "brief": "Assume predefined non-overlapping slots with stable non-null IDs. One committed booking per slot. Exclude cancellations, payments and arbitrary interval overlap.",
+    "requirements": [
+      "Write four functional requirements and three measurable quality requirements. Label capacity figures as assumptions.",
+      "Draw a component diagram and trace a booking.",
+      "Define the booking interface, data invariant and conflict behavior.",
+      "Show an interleaving where two clients see an open slot."
+    ],
+    "rubric": [
+      "Observable requirements and measurable conditions",
+      "Component boundaries and request direction",
+      "Database invariant remains true under concurrent writes",
+      "Conflict result and fixed-slot limitations are explicit"
+    ]
+  },
+  "questions": [
+    {
+      "id": "d1-view",
+      "topic": "views",
+      "type": "single",
+      "prompt": "Which artifact best fits the component view?",
+      "options": [
+        {
+          "id": "1",
+          "label": "A private method name"
+        },
+        {
+          "id": "2",
+          "label": "A diagram showing browser, service and storage"
+        },
+        {
+          "id": "3",
+          "label": "A loop body"
+        },
+        {
+          "id": "4",
+          "label": "A variable type"
+        }
+      ],
+      "key": [
+        "2"
+      ],
+      "explanation": "The component view shows responsibility boundaries and communication.",
+      "refs": [
+        "hld"
+      ]
+    },
+    {
+      "id": "d1-req",
+      "topic": "requirements",
+      "type": "multiple",
+      "prompt": "Select the functional requirements.",
+      "options": [
+        {
+          "id": "1",
+          "label": "A patient can list slots"
+        },
+        {
+          "id": "2",
+          "label": "95% of valid reads finish within 300 ms"
+        },
+        {
+          "id": "3",
+          "label": "A patient can reserve an open slot"
+        },
+        {
+          "id": "4",
+          "label": "Monthly availability is at least 99.9%"
+        }
+      ],
+      "key": [
+        "1",
+        "3"
+      ],
+      "explanation": "Listing and reserving are behaviors. The other options set measurable quality targets.",
+      "refs": [
+        "sei",
+        "sre"
+      ]
+    },
+    {
+      "id": "d1-rate",
+      "topic": "performance",
+      "type": "single",
+      "prompt": "600 requests complete in 10 seconds. What is the average completion rate?",
+      "options": [
+        {
+          "id": "1",
+          "label": "6 requests/s"
+        },
+        {
+          "id": "2",
+          "label": "60 requests/s"
+        },
+        {
+          "id": "3",
+          "label": "600 requests/s"
+        },
+        {
+          "id": "4",
+          "label": "6,000 requests/s"
+        }
+      ],
+      "key": [
+        "2"
+      ],
+      "explanation": "600 divided by 10 gives 60 completions per second.",
+      "refs": [
+        "sre"
+      ]
+    },
+    {
+      "id": "d1-tail",
+      "topic": "performance",
+      "type": "truefalse",
+      "prompt": "A lower average latency guarantees fewer requests exceed a fixed deadline.",
+      "options": [
+        {
+          "id": "1",
+          "label": "True"
+        },
+        {
+          "id": "2",
+          "label": "False"
+        }
+      ],
+      "key": [
+        "2"
+      ],
+      "explanation": "The mean can fall even if more operations miss the deadline. Measure the tail or count misses.",
+      "refs": [
+        "sre"
+      ]
+    },
+    {
+      "id": "d1-race",
+      "topic": "invariant",
+      "type": "single",
+      "prompt": "Two valid inserts target the same non-null slot ID and one commits. Which rule prevents a duplicate committed row?",
+      "options": [
+        {
+          "id": "1",
+          "label": "A prior availability read"
+        },
+        {
+          "id": "2",
+          "label": "A disabled browser button"
+        },
+        {
+          "id": "3",
+          "label": "An enforced unique constraint on slot ID"
+        },
+        {
+          "id": "4",
+          "label": "A longer timeout"
+        }
+      ],
+      "key": [
+        "3"
+      ],
+      "explanation": "The constraint forbids a second committed row with that non-null key. Handle the conflict.",
+      "refs": [
+        "unique"
+      ]
+    }
+  ],
+  "written": [
+    {
+      "id": "d1-theory",
+      "prompt": "Explain how throughput can rise while 95th-percentile latency worsens. Give a booking example.",
+      "rubric": [
+        "Separates rate and latency",
+        "Names a plausible mechanism",
+        "Chooses a measurement for each"
+      ]
+    },
+    {
+      "id": "d1-design",
+      "prompt": "Sketch reserve(slotId, userId). Explain competing calls and a limit of the fixed-slot assumption.",
+      "rubric": [
+        "Defines input and outcomes",
+        "Shows write enforcement and conflict handling",
+        "Names an excluded case"
+      ]
+    }
+  ]
+}
