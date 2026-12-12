@@ -12,6 +12,7 @@
     "dist/",
     "server/",
     "curriculum/",
+    "docs/screenshots/",
     "openapi.json"
   ],
   "engines": {

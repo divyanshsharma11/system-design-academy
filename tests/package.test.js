@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -67,7 +67,7 @@ test('npm tarball includes only the distribution and starts with durable per-use
     'server/index.js', 'curriculum/lessons/day-01.json', 'curriculum/lessons/day-02.json', 'curriculum/sources.json']) {
     assert.ok(files.includes(required), 'Missing packaged file: ' + required);
   }
-  assert.ok(files.every(file => /^(README\.md|LICENSE|package\.json|openapi\.json|(?:bin|dist|server|curriculum)\/.*)$/.test(file)));
+  assert.ok(files.every(file => /^(README\.md|LICENSE|package\.json|openapi\.json|(?:bin|dist|server|curriculum|docs\/screenshots)\/.*)$/.test(file)));
 
   const consumer = join(scratch, 'consumer');
   mkdirSync(consumer);
@@ -77,6 +77,13 @@ test('npm tarball includes only the distribution and starts with durable per-use
   assert.equal(exec('--version').trim(), packed.version);
 
   const installed = join(consumer, 'node_modules', packageName);
+  const readme = readFileSync(join(installed, 'README.md'), 'utf8');
+  const images = [...readme.matchAll(/!\[[^\]]*\]\((docs\/screenshots\/[^)]+)\)/g)];
+  assert.equal(images.length, 3);
+  for (const [, imagePath] of images) {
+    assert.ok(files.includes(imagePath), 'Screenshot missing from tarball: ' + imagePath);
+    assert.ok(existsSync(join(installed, imagePath)), 'Screenshot missing after installation: ' + imagePath);
+  }
   const cli = join(installed, 'bin', packageName + '.js');
   const profile = join(scratch, 'profile');
   const database = join(profile, packageName, 'academy.sqlite');
