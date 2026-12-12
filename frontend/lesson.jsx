@@ -51,7 +51,7 @@ function ReviewForm({ review, save, busy, label }) {
   const [feedback, setFeedback] = useState(review?.feedback ?? '');
   const [message, setMessage] = useState('');
   return <details className="review-form" open={review ? true : undefined}><summary>{label}</summary>
-    <p className="muted">Ask Codex to review the saved work against the rubric, then record its feedback here.</p>
+    <p className="muted">Use the rubric to review the saved work, then record the feedback here.</p>
     {review && <p className="notice"><strong>{review.verdict === 'demonstrated' ? 'Demonstrated' : 'Needs revision'}</strong> · {dateLabel(review.at)}<br />{review.feedback}</p>}
     <form onSubmit={async event => {
       event.preventDefault();
