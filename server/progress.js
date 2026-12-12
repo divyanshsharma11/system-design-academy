@@ -77,8 +77,9 @@ export function summarize(curriculum, state, now = new Date()) {
     const completed = Boolean(record.completedAt);
     const ready = isReady(lesson, record);
     const attemptPass = record.attempts.some(attempt => attempt.passed);
+    const latestPassingAttempt = record.attempts.findLast(attempt => attempt.passed);
     const reviewed = record.review?.verdict === 'demonstrated'
-      && record.attempts.some(attempt => attempt.passed && attempt.review?.verdict === 'demonstrated');
+      && latestPassingAttempt?.review?.verdict === 'demonstrated';
     return {
       id: lesson.id, day: lesson.day, completed, unlocked, ready, attemptPass,
       demonstrated: ready && reviewed, best: bestScore(record), latest: latest?.score ?? null,

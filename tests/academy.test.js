@@ -119,6 +119,12 @@ test('threshold setting applies prospectively and rubric evidence is separate fr
   applyAction(curriculum, state, feedback, now);
   applyAction(curriculum, state, { ...feedback, attemptId: record.attempts[1].id }, now);
   assert.equal(summarize(curriculum, state, now).lessons[0].demonstrated, true);
+  applyAction(curriculum, state, action, now);
+  assert.equal(summarize(curriculum, state, now).lessons[0].demonstrated, false);
+  applyAction(curriculum, state, { ...feedback, attemptId: record.attempts[2].id, verdict: 'revise' }, now);
+  assert.equal(summarize(curriculum, state, now).lessons[0].demonstrated, false);
+  applyAction(curriculum, state, { ...feedback, attemptId: record.attempts[2].id }, now);
+  assert.equal(summarize(curriculum, state, now).lessons[0].demonstrated, true);
   applyAction(curriculum, state, { type: 'assignment', lessonId: day1.id, text: 'Edited draft', selfReviewed: false }, now);
   const summary = summarize(curriculum, state, now);
   assert.equal(summary.lessons[0].demonstrated, false);

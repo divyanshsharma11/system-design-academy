@@ -206,7 +206,7 @@ function Assessment({ lesson, row, record, sources, save, busy, threshold, loadA
   </>;
 }
 
-export function Lesson({ lesson, curriculum, snapshot, tab, save, busy, loadAssessment }) {
+export function Lesson({ lesson, curriculum, snapshot, tab, save, busy, loadAssessment, onDirtyChange }) {
   const row = snapshot.summary.lessons.find(item => item.id === lesson.id);
   const record = snapshot.state.records[lesson.id] ?? empty;
   const [notes, setNotes] = useState(record.notes);
@@ -218,6 +218,7 @@ export function Lesson({ lesson, curriculum, snapshot, tab, save, busy, loadAsse
   const active = tabs.some(([id]) => id === tab) ? tab : 'learn';
   const saveWork = action => save({ ...action, lessonId: lesson.id });
   const dirty = notes !== record.notes || assignment !== record.assignment || checked !== record.selfReviewed;
+  onDirtyChange(dirty);
   useEffect(() => {
     if (!dirty) return;
     const warn = event => event.preventDefault();

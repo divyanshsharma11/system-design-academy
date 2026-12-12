@@ -37,6 +37,10 @@ try {
     await page.getByRole('checkbox', { name: new RegExp(title) }).check();
   }
   await page.getByRole('link', { name: 'Notes', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Lesson notes' }).fill('Unsaved note');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  assert.equal(await page.getByRole('textbox', { name: 'Lesson notes' }).inputValue(), 'Unsaved note');
   await page.getByRole('textbox', { name: 'Lesson notes' }).fill('Synthetic saved note');
   await page.getByRole('button', { name: 'Save notes' }).click();
   await page.getByText('Notes saved.').waitFor();
