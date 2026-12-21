@@ -4,9 +4,11 @@ Learn system design on your computer. The first two lessons cover design fundame
 
 [![npm version](https://img.shields.io/npm/v/system-design-academy)](https://www.npmjs.com/package/system-design-academy)
 [![npm downloads](https://img.shields.io/npm/dm/system-design-academy)](https://www.npmjs.com/package/system-design-academy)
+[![ Downloads ](https://img.shields.io/npm/d18m/system-design-academy?color=blue)](https://npm-stat.com/charts.html?package=system-design-academy)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node.js](https://img.shields.io/node/v/system-design-academy)](https://nodejs.org/)
 [![CI](https://github.com/divyanshsharma11/system-design-academy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/divyanshsharma11/system-design-academy/actions/workflows/ci.yml)
+
 
 ## Screenshots
 
