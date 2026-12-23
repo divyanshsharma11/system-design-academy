@@ -1,7 +1,7 @@
 {
   "id": "day-01",
   "day": 1,
-  "revision": 1,
+  "revision": 2,
   "requires": [],
   "tracks": [
     "HLD",
@@ -9,7 +9,6 @@
   ],
   "title": "Introduction to System Design and Fundamentals",
   "summary": "Turn a booking idea into testable requirements, component boundaries and a design you can defend.",
-  "minutes": 95,
   "objectives": [
     "Write observable requirements and measurable quality targets.",
     "Describe a system at both the component and implementation levels.",
@@ -20,7 +19,7 @@
     {
       "id": "views",
       "label": "Architecture and design views",
-      "description": "Trace the booking flow and identify one HLD decision and one LLD decision.",
+      "description": "Identify what belongs in a high-level component view and a low-level contract view.",
       "topics": [
         "views"
       ]
@@ -28,7 +27,7 @@
     {
       "id": "requirements",
       "label": "Requirements and performance",
-      "description": "Write a quality scenario and calculate sample throughput.",
+      "description": "Identify requirement types, choose measurable quality targets, and work with latency, throughput and percentiles.",
       "topics": [
         "requirements",
         "performance"
@@ -37,7 +36,7 @@
     {
       "id": "invariant",
       "label": "Trade-offs and invariants",
-      "description": "Trace two simultaneous requests for one slot.",
+      "description": "Identify bottlenecks and what can go wrong when two requests want one slot.",
       "topics": [
         "invariant"
       ]
@@ -49,13 +48,15 @@
     "lld",
     "sre",
     "scaling",
-    "unique"
+    "unique",
+    "percentiles",
+    "isolation"
   ],
   "concepts": [
     {
       "id": "views",
       "title": "System design, HLD and LLD",
-      "definition": "Design translates behavior and constraints into a workable structure. This Academy uses HLD for component responsibilities and LLD for detailed contracts.",
+      "definition": "System design turns desired behavior and constraints into a workable structure. A component is a part with a responsibility, such as a booking service. This Academy uses HLD for components and their interactions, and LLD for detailed contracts. A contract describes what a component accepts, returns, and promises to do.",
       "mechanism": "Trace a use case across boundaries, then describe an individual component's inputs, outputs and failure behavior.",
       "example": "HLD places browser, service and database on the path. LLD defines reserve(slotId, userId) and its conflict result.",
       "tradeoffs": "A component view clarifies ownership but hides races. A detailed contract exposes edge cases but can lock in implementation too early.",
@@ -81,29 +82,39 @@
       "refs": [
         "sei",
         "sre"
+      ],
+      "terms": [
+        "Functional requirements",
+        "Quality requirements"
       ]
     },
     {
       "id": "performance",
       "title": "Latency, throughput and scaling",
-      "definition": "Latency is elapsed time per operation. Throughput is completed work per unit time. Scalability concerns capacity as demand and resources change.",
-      "mechanism": "Measure durations and count completions in a window. Compare these measurements at several workloads. Scale up with a larger machine or out with additional machines.",
-      "example": "600 completions in 10 seconds give 60 completions/s over that interval. The result contains no per-request latency information.",
+      "definition": "Latency is elapsed time per operation. Throughput is completed work per unit time. Scalability concerns capacity as demand and resources change. Tail latency describes the slower end of the measured response times.",
+      "mechanism": "Measure durations and count completions in a window. A 95th-percentile latency (p95) is a value at or below which approximately 95% of measured requests fall. Percentile calculation methods can differ for small samples. Compare measurements at several workloads. Scale up with a larger machine or out with additional machines.",
+      "example": "600 completions in 10 seconds give 60 completions/s.\n\nIn a separate illustrative sample of 100 requests, sort the latencies from fastest to slowest. Using the nearest-rank method, the 95th value is p95. If that value is 300 ms, at least 95 of these 100 observations took at most 300 ms. Throughput alone does not tell us those individual latencies.",
       "tradeoffs": "Scale-out can distribute independent work, but a shared database can still limit capacity. Scale-up adds resources within a machine's capacity ceiling.",
       "use": "Measure tail latency or count deadline misses when slow requests matter. Define what counts as a completion.",
       "avoid": "Avoid inferring per-request latency from aggregate throughput when operations overlap.",
       "misconception": "A lower mean latency can coexist with more requests missing a deadline.",
       "refs": [
         "sre",
-        "scaling"
+        "scaling",
+        "percentiles"
+      ],
+      "terms": [
+        "Latency",
+        "Throughput",
+        "Scalability"
       ]
     },
     {
       "id": "invariant",
       "title": "Data invariants and trade-offs",
-      "definition": "An invariant holds after every valid state change. Here, at most one committed booking may reference each non-null fixed slot ID.",
-      "mechanism": "Enforce UNIQUE and NOT NULL at the booking write boundary. If two inserts target the same slot and one commits, handle the resulting conflict.",
-      "example": "Two requests read an available slot before either writes. The database constraint prevents duplicate committed bookings.",
+      "definition": "An invariant is a rule that must hold after every valid state change. Here, predefined slots have stable, non-null IDs and do not overlap. At most one committed booking may reference a slot ID. A committed booking is a write the database has successfully finalized.",
+      "mechanism": "Enforce UNIQUE and NOT NULL on the booking's slot ID. A race occurs when the result depends on the order of overlapping operations. If two inserts target the same slot and one commits, the application handles the other insert's conflict.",
+      "example": "1. Request A reads slot 42 as available.\n2. Before A writes, request B also reads it as available.\n3. A inserts a booking for slot 42 and commits.\n4. B attempts to insert the same slot ID. The unique constraint rejects the duplicate, and the service returns a conflict.\n\nIf A rolls back instead, B may succeed. This example assumes the constraint is enforced at insertion.",
       "tradeoffs": "Database enforcement works across workers. Contention and conflict handling become part of the design. Caching reads can add freshness concerns.",
       "use": "Use a unique slot key when slot identity captures the entire exclusivity rule.",
       "avoid": "Use a different invariant if arbitrary overlapping intervals are allowed. Design cancellation and rebooking separately if added.",
@@ -127,10 +138,43 @@
     "title": "Design a fixed-slot booking system",
     "brief": "Assume predefined non-overlapping slots with stable non-null IDs. One committed booking per slot. Exclude cancellations, payments and arbitrary interval overlap.",
     "requirements": [
-      "Write four functional requirements and three measurable quality requirements. Label capacity figures as assumptions.",
-      "Draw a component diagram and trace a booking.",
-      "Define the booking interface, data invariant and conflict behavior.",
-      "Show an interleaving where two clients see an open slot."
+      "First, write four things users can do and three measurable quality requirements. Label workload and capacity figures as assumptions.",
+      "Next, draw the browser, booking service and database, then trace one booking request between them.",
+      "Define reserve(slotId, userId), including inputs, success and conflict outcomes. State the database invariant.",
+      "Finally, list the order in which two clients can both see an open slot. Explain how the database handles their competing inserts and identify a limitation of the fixed-slot assumption."
+    ],
+    "parts": [
+      {
+        "id": "requirements",
+        "title": "Requirements",
+        "afterStep": "measurable-targets",
+        "prompt": "Write four actions users can take. Then write three quality targets. Label invented numbers as assumptions. For a response-time target, name each of these:",
+        "items": [
+          "operation",
+          "measurement location",
+          "workload",
+          "time window",
+          "threshold"
+        ]
+      },
+      {
+        "id": "component-view",
+        "title": "Component view",
+        "afterStep": "what-is-design",
+        "prompt": "Draw browser → booking service → database. In your own words, say what each part does and trace a request and its response."
+      },
+      {
+        "id": "booking-contract",
+        "title": "Booking contract",
+        "afterStep": "booking-invariant",
+        "prompt": "Describe reserve(slotId, userId): inputs, success and conflict outcomes. State the rule that must remain true for every slot ID."
+      },
+      {
+        "id": "competing-requests",
+        "title": "Competing requests",
+        "afterStep": "booking-invariant",
+        "prompt": "List A and B reading the same open slot, then their insert attempts and results. Explain what happens if the first transaction commits; name a limitation when different slot IDs can overlap."
+      }
     ],
     "rubric": [
       "Observable requirements and measurable conditions",
@@ -169,6 +213,72 @@
       "explanation": "The component view shows responsibility boundaries and communication.",
       "refs": [
         "hld"
+      ],
+      "level": "straightforward"
+    },
+    {
+      "id": "d1-rate",
+      "topic": "performance",
+      "type": "single",
+      "prompt": "600 requests complete in 10 seconds. What is the average completion rate?",
+      "options": [
+        {
+          "id": "1",
+          "label": "6 requests/s"
+        },
+        {
+          "id": "2",
+          "label": "60 requests/s"
+        },
+        {
+          "id": "3",
+          "label": "600 requests/s"
+        },
+        {
+          "id": "4",
+          "label": "6,000 requests/s"
+        }
+      ],
+      "key": [
+        "2"
+      ],
+      "explanation": "600 divided by 10 gives 60 completions per second.",
+      "refs": [
+        "sre"
+      ],
+      "level": "straightforward"
+    },
+    {
+      "id": "d1-testable",
+      "topic": "requirements",
+      "type": "single",
+      "level": "straightforward",
+      "prompt": "Which statement is the most testable quality requirement?",
+      "options": [
+        {
+          "id": "1",
+          "label": "The booking API should respond quickly and stay reliable for patients at all hours of the day, every day."
+        },
+        {
+          "id": "2",
+          "label": "At peak times, the system should handle a large number of patients booking without any noticeable slowing."
+        },
+        {
+          "id": "3",
+          "label": "The booking service should be highly available, with response times that patients would find acceptable."
+        },
+        {
+          "id": "4",
+          "label": "In a 10-minute test at 100 valid requests per second, 95% of POST /bookings responses finish within 300 ms at the service."
+        }
+      ],
+      "key": [
+        "4"
+      ],
+      "explanation": "It names the operation, workload, window, measurement point and threshold. The other statements leave room for interpretation.",
+      "refs": [
+        "sei",
+        "sre"
       ]
     },
     {
@@ -202,38 +312,8 @@
       "refs": [
         "sei",
         "sre"
-      ]
-    },
-    {
-      "id": "d1-rate",
-      "topic": "performance",
-      "type": "single",
-      "prompt": "600 requests complete in 10 seconds. What is the average completion rate?",
-      "options": [
-        {
-          "id": "1",
-          "label": "6 requests/s"
-        },
-        {
-          "id": "2",
-          "label": "60 requests/s"
-        },
-        {
-          "id": "3",
-          "label": "600 requests/s"
-        },
-        {
-          "id": "4",
-          "label": "6,000 requests/s"
-        }
       ],
-      "key": [
-        "2"
-      ],
-      "explanation": "600 divided by 10 gives 60 completions per second.",
-      "refs": [
-        "sre"
-      ]
+      "level": "intermediate"
     },
     {
       "id": "d1-tail",
@@ -256,7 +336,8 @@
       "explanation": "The mean can fall even if more operations miss the deadline. Measure the tail or count misses.",
       "refs": [
         "sre"
-      ]
+      ],
+      "level": "intermediate"
     },
     {
       "id": "d1-race",
@@ -287,6 +368,237 @@
       "explanation": "The constraint forbids a second committed row with that non-null key. Handle the conflict.",
       "refs": [
         "unique"
+      ],
+      "level": "intermediate"
+    },
+    {
+      "id": "d1-availability",
+      "topic": "requirements",
+      "type": "single",
+      "level": "intermediate",
+      "prompt": "A target of 99.9% availability per 30-day month, measured by time, allows about how much total downtime?",
+      "options": [
+        {
+          "id": "1",
+          "label": "About 4.3 minutes"
+        },
+        {
+          "id": "2",
+          "label": "About 7.2 hours"
+        },
+        {
+          "id": "3",
+          "label": "About 43 minutes"
+        },
+        {
+          "id": "4",
+          "label": "About 72 hours"
+        }
+      ],
+      "key": [
+        "3"
+      ],
+      "explanation": "0.1% of 43,200 minutes is 43.2 minutes. About 4.3 minutes would be 99.99%, and about 7.2 hours would be 99%.",
+      "refs": [
+        "sre"
+      ]
+    },
+    {
+      "id": "d1-tail-target",
+      "topic": "performance",
+      "type": "single",
+      "level": "intermediate",
+      "prompt": "Illustrative: service A has an average of 100 ms and a p95 of 900 ms. Service B has an average of 150 ms and a p95 of 250 ms. The target is \"p95 ≤ 300 ms\". Which statement is correct?",
+      "options": [
+        {
+          "id": "1",
+          "label": "B meets the target and A does not, because the target is about p95, not the average."
+        },
+        {
+          "id": "2",
+          "label": "A meets the target because its average is lower, and a lower average means fewer slow requests."
+        },
+        {
+          "id": "3",
+          "label": "Both meet the target because both averages are well below 300 ms."
+        },
+        {
+          "id": "4",
+          "label": "Neither can be judged without knowing each service's maximum latency."
+        }
+      ],
+      "key": [
+        "1"
+      ],
+      "explanation": "The target is about the 95th percentile, not the average. B's p95 of 250 ms is within 300 ms. A's p95 of 900 ms is not, despite its lower average.",
+      "refs": [
+        "sre",
+        "percentiles"
+      ]
+    },
+    {
+      "id": "d1-views-owner",
+      "topic": "views",
+      "type": "truefalse",
+      "level": "tricky",
+      "prompt": "In this Academy's convention, two designs with identical boxes and arrows can still differ at the high level if they give a rule to different components.",
+      "options": [
+        {
+          "id": "1",
+          "label": "True"
+        },
+        {
+          "id": "2",
+          "label": "False"
+        }
+      ],
+      "key": [
+        "1"
+      ],
+      "explanation": "A high-level view covers components, their responsibilities and how they interact. Identical boxes can hide different owners of a rule, and that can change behaviour under concurrency.",
+      "refs": [
+        "hld",
+        "lld"
+      ]
+    },
+    {
+      "id": "d1-latency-select",
+      "topic": "performance",
+      "type": "multiple",
+      "level": "tricky",
+      "prompt": "Select all statements that are true about latency and throughput.",
+      "options": [
+        {
+          "id": "1",
+          "label": "If overall throughput is high, every individual request's latency must also be low."
+        },
+        {
+          "id": "2",
+          "label": "Adding identical servers can raise maximum throughput without shortening one uncongested request."
+        },
+        {
+          "id": "3",
+          "label": "Throughput over an interval is the number of completed requests divided by the elapsed time."
+        },
+        {
+          "id": "4",
+          "label": "When requests queue, extra capacity can also lower latency by shortening the wait."
+        }
+      ],
+      "key": [
+        "2",
+        "3",
+        "4"
+      ],
+      "explanation": "Capacity and per-request time are different things, and throughput is completions per unit of time. High throughput says nothing about each request's latency. Queuing time is part of latency, so relieving a queue lowers it.",
+      "refs": [
+        "sre",
+        "scaling"
+      ]
+    },
+    {
+      "id": "d1-pct-merge",
+      "topic": "performance",
+      "type": "single",
+      "level": "tricky",
+      "prompt": "Illustrative: server A handles 90% of requests and reports p95 = 100 ms. Server B handles 10% and reports p95 = 2,000 ms. A dashboard shows the overall p95 as 1,050 ms, the average of the two. What is the right conclusion?",
+      "options": [
+        {
+          "id": "1",
+          "label": "It cannot be derived from per-server p95 values; compute it from the combined raw measurements or histograms."
+        },
+        {
+          "id": "2",
+          "label": "It is correct, because the overall p95 is simply the average of the per-server p95 values."
+        },
+        {
+          "id": "3",
+          "label": "It is wrong, but a traffic-weighted average (0.9 × 100 + 0.1 × 2,000 = 290 ms) gives the right value."
+        },
+        {
+          "id": "4",
+          "label": "It is wrong, and the true overall p95 is 100 ms because server A handles most requests."
+        }
+      ],
+      "key": [
+        "1"
+      ],
+      "explanation": "A percentile depends on the whole distribution, so averaging percentiles (weighted or not) does not give the percentile of the combined data. Keep raw measurements or histograms.",
+      "refs": [
+        "sre",
+        "percentiles"
+      ]
+    },
+    {
+      "id": "d1-isolation",
+      "topic": "invariant",
+      "type": "single",
+      "level": "tricky",
+      "prompt": "A service starts a transaction in PostgreSQL at the default isolation level, runs SELECT to confirm a slot has no booking, then INSERTs one. There is no unique constraint. Two clients do this for the same slot at the same moment. What can happen?",
+      "options": [
+        {
+          "id": "1",
+          "label": "The transaction makes check-then-insert atomic, so only one client can succeed."
+        },
+        {
+          "id": "2",
+          "label": "PostgreSQL locks the missing row when SELECT finds nothing, so the second client waits."
+        },
+        {
+          "id": "3",
+          "label": "The second INSERT always fails, because PostgreSQL detects the duplicate on its own."
+        },
+        {
+          "id": "4",
+          "label": "Both SELECTs can see no booking, and both INSERTs can commit, leaving two bookings."
+        }
+      ],
+      "key": [
+        "4"
+      ],
+      "explanation": "At the default Read Committed level a SELECT sees only data committed before the query began, so both can see an open slot. A transaction groups statements but does not stop another transaction inserting in between. A unique constraint does.",
+      "refs": [
+        "isolation",
+        "unique"
+      ]
+    },
+    {
+      "id": "d1-constraint-facts",
+      "topic": "invariant",
+      "type": "multiple",
+      "level": "tricky",
+      "prompt": "A fixed-slot bookings table has slot_id NOT NULL UNIQUE. Select all statements that are true.",
+      "options": [
+        {
+          "id": "1",
+          "label": "It also prevents two bookings with different slot IDs but overlapping time ranges."
+        },
+        {
+          "id": "2",
+          "label": "The one-booking-per-slot rule holds even when several service instances insert at the same time."
+        },
+        {
+          "id": "3",
+          "label": "If client A's conflicting insert is still uncommitted, client B's insert for the same slot waits to learn A's outcome."
+        },
+        {
+          "id": "4",
+          "label": "B's insert always fails immediately, even if A's transaction later rolls back instead of committing."
+        },
+        {
+          "id": "5",
+          "label": "If A's transaction rolls back, B's insert for the same slot can then succeed."
+        }
+      ],
+      "key": [
+        "2",
+        "3",
+        "5"
+      ],
+      "explanation": "The database enforces the rule for every writer. PostgreSQL makes B wait for A's outcome, and a rollback removes the conflict. A unique constraint compares equal values, so it does not stop overlapping ranges with different IDs.",
+      "refs": [
+        "unique",
+        "isolation"
       ]
     }
   ],
@@ -307,6 +619,1132 @@
         "Defines input and outcomes",
         "Shows write enforcement and conflict handling",
         "Names an excluded case"
+      ]
+    }
+  ],
+  "path": [
+    {
+      "id": "what-is-design",
+      "level": "foundations",
+      "title": "What system design is, and two ways to look at it",
+      "goal": "Explain what a design decides, and describe one system from a high-level and a low-level view.",
+      "taskId": "views",
+      "refs": [
+        "hld",
+        "lld",
+        "sei"
+      ],
+      "blocks": [
+        {
+          "heading": "In plain words",
+          "text": "System design means deciding what the parts of a software system are, what each part is responsible for, and how the parts talk to each other, so that the whole system does what people need within limits such as speed, reliability and cost. You have probably made decisions like this already, for example moving slow work out of a web request into a background worker. The aim here is to make those decisions deliberate, so you can explain and defend them."
+        },
+        {
+          "heading": "The example we will use all day",
+          "text": "A clinic wants patients to book appointments online. The clinic offers fixed slots, such as 09:00-09:30, and each slot has a stable ID. One patient may hold one slot. This is the same scenario as your assignment, so what you learn here feeds straight into it.",
+          "note": "Every number in this lesson is an illustrative assumption, not a measurement of a real system."
+        },
+        {
+          "heading": "Two views of the same system",
+          "list": [
+            "High-level view (HLD): the components, what each one is responsible for, and which way requests travel. Example: Browser → Booking service → Database.",
+            "Low-level view (LLD): the details inside one component, such as an operation's inputs, its possible outcomes, and the rule it must preserve. Example: reserve(slotId, userId) returns either 'booked' or 'conflict'."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Worked example: sorting decisions into the two views",
+          "kind": "example",
+          "list": [
+            "Question: where is the rule 'only one booking per slot' enforced: in the browser, in the booking service, or in the database? This decides which component is responsible for something, so it is a high-level decision.",
+            "Question: what does reserve return when the slot is already taken? This is a detail of one operation's contract, so it is a low-level decision. A common choice is a 'conflict' outcome, which an HTTP service can express as status 409.",
+            "Notice that the two views depend on each other: the contract in the second question only makes sense once the first question has decided who enforces the rule."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "text": "Teams draw the line between high-level and low-level design in different places. In this Academy, HLD means components and their interactions, and LLD means contracts and details inside a component. Treat that as a teaching convention, not a universal rule."
+        }
+      ],
+      "checks": [
+        {
+          "id": "system-design-views",
+          "prompt": "Which is a component-level (high-level) decision?",
+          "options": [
+            {
+              "id": "method",
+              "label": "The name of a private variable inside the service.",
+              "why": "A private variable name is an implementation detail inside one component, not a decision about components and how they interact."
+            },
+            {
+              "id": "components",
+              "label": "The browser sends booking requests to the booking service."
+            },
+            {
+              "id": "loop",
+              "label": "Whether a for loop or a while loop walks through the slot list.",
+              "why": "Loop style is a coding detail inside one component. High-level decisions are about which components exist and how requests move between them."
+            }
+          ],
+          "answer": "components",
+          "feedback": "The browser-to-service relationship describes components and their interaction. A private variable is an implementation detail. A high-level diagram makes the path clear but does not by itself explain how concurrent requests are handled.",
+          "level": "straightforward"
+        },
+        {
+          "id": "views-lld",
+          "prompt": "Which statement belongs to the low-level view (LLD)?",
+          "options": [
+            {
+              "id": "contract",
+              "label": "reserve(slotId, userId) returns a conflict outcome when the slot is already booked."
+            },
+            {
+              "id": "boxes",
+              "label": "The system has a browser, a booking service and a database, each with its own job.",
+              "why": "Naming the components and their jobs is the high-level view. The low-level view goes inside one component."
+            },
+            {
+              "id": "direction",
+              "label": "Requests flow from the browser to the service, and from the service to the database.",
+              "why": "Which way requests travel between components is the high-level view."
+            }
+          ],
+          "answer": "contract",
+          "feedback": "An operation's inputs and outcomes are details inside one component, which is what the low-level view describes.",
+          "level": "straightforward"
+        },
+        {
+          "id": "views-where-rule",
+          "prompt": "A teammate suggests enforcing 'one booking per slot' only in the browser, by disabling the Book button after a slot is taken. What is the best response?",
+          "options": [
+            {
+              "id": "browser",
+              "label": "That is enough, because the browser already knows which slots are taken and can block a second click.",
+              "why": "The browser holds an old snapshot. Another patient's browser cannot see your page, and anyone can send a request without using the page at all."
+            },
+            {
+              "id": "slow",
+              "label": "Only enforce it elsewhere if the database turns out to be slow, because speed is the only reason to move a rule.",
+              "why": "Where a rule is enforced is about correctness, not speed. A rule enforced only on one patient's screen does not protect other patients."
+            },
+            {
+              "id": "shared",
+              "label": "A rule that must hold for every patient has to be enforced where all requests meet, such as the service or the database."
+            }
+          ],
+          "answer": "shared",
+          "feedback": "Each browser only sees its own copy of the data. A rule about all bookings must be enforced at a point every request passes through. That is a high-level decision about which component owns the rule, and Step 7 shows how the database can enforce it.",
+          "level": "intermediate"
+        },
+        {
+          "id": "views-same-boxes",
+          "level": "tricky",
+          "prompt": "Design X and design Y draw identical boxes: Browser → Booking service → Database. In X the database enforces \"one booking per slot\". In Y only the service's code checks the slot before inserting. Which statement is best?",
+          "options": [
+            {
+              "id": "same-boxes",
+              "label": "They are the same high-level design, because a high-level view only records which boxes exist and which arrows connect them.",
+              "why": "Boxes and arrows are only part of a high-level view. Responsibilities matter too, and here they decide what happens under concurrency."
+            },
+            {
+              "id": "different",
+              "label": "They are different designs: a high-level view includes which component owns each rule, and X and Y behave differently under simultaneous requests."
+            },
+            {
+              "id": "lld-only",
+              "label": "They differ only in low-level detail, and details such as where a check runs never change what the system does.",
+              "why": "Low-level details can change behaviour a great deal. Where a rule is enforced decides whether two simultaneous bookings can both succeed."
+            }
+          ],
+          "answer": "different",
+          "feedback": "Where a rule lives is a high-level decision. When the database enforces it, every writer is covered. When only service code checks it, two service instances can both pass the check."
+        }
+      ]
+    },
+    {
+      "id": "requirements",
+      "level": "foundations",
+      "title": "Functional and quality requirements",
+      "goal": "Separate what the system does from how well it does it, and spot requirements that are really design choices.",
+      "taskId": "requirements",
+      "refs": [
+        "sei",
+        "sre"
+      ],
+      "blocks": [
+        {
+          "heading": "In plain words",
+          "text": "A requirement is a statement about what the system must do or how well it must do it. There are two kinds you need to tell apart. A functional requirement describes something a user or another system can do, and what they can observe afterwards. A quality requirement describes a property of that behaviour, such as how quickly it responds, how often it is available, or whether it stays correct when many people act at once.",
+          "terms": [
+            "requirement",
+            "functional requirement",
+            "quality requirement"
+          ]
+        },
+        {
+          "heading": "Why bother separating them",
+          "text": "The functional list tells you which operations you need. The quality list is what usually forces the architecture. Two systems can offer exactly the same features and still need very different designs if one must answer in 200 ms for thousands of people and the other serves ten people a day."
+        },
+        {
+          "heading": "Worked example: the clinic",
+          "kind": "example",
+          "list": [
+            "Functional: a patient can view the open slots. A patient can check whether one slot is available. A patient can reserve an available slot. A patient can view their own bookings.",
+            "Quality: booking requests respond quickly under a stated load. The service is available for a stated share of a month. No slot ever ends up with two committed bookings.",
+            "A good functional requirement can be tested by an action and an observable result, for example: after a successful reservation, that slot no longer appears as open to other patients."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "list": [
+            "Words like 'fast', 'reliable' and 'scalable' are wishes, not requirements. The next step shows how to make them testable.",
+            "'Use PostgreSQL' is a design choice, not a requirement, unless the clinic really is bound to it. Writing choices as requirements hides the actual need and closes off alternatives too early."
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "id": "requirements-basics",
+          "prompt": "Which statement describes a functional requirement?",
+          "options": [
+            {
+              "id": "speed",
+              "label": "At least 95% of valid booking requests respond within 300 milliseconds during the stated test.",
+              "why": "That describes how quickly the behaviour responds under measured conditions, which makes it a quality requirement."
+            },
+            {
+              "id": "database",
+              "label": "The booking data is stored in PostgreSQL.",
+              "why": "That is a design choice. A functional requirement describes something a user can do and observe."
+            },
+            {
+              "id": "reserve",
+              "label": "A patient can reserve an available slot."
+            }
+          ],
+          "answer": "reserve",
+          "feedback": "Reserving a slot is behaviour the system supports. The response-time statement is a quality target, and the storage statement is a design choice.",
+          "level": "straightforward"
+        },
+        {
+          "id": "requirements-list",
+          "prompt": "Which list contains only functional requirements?",
+          "options": [
+            {
+              "id": "mixed-quality",
+              "label": "Reserve a slot; respond within 300 ms; stay available 99.9% of the month.",
+              "why": "Reserving is functional, but the response time and the availability figure are quality requirements."
+            },
+            {
+              "id": "actions",
+              "label": "View open slots; reserve a slot; view my bookings."
+            },
+            {
+              "id": "mixed-design",
+              "label": "Use a relational database; reserve a slot; view open slots.",
+              "why": "Using a relational database is a design choice rather than something a patient can do."
+            }
+          ],
+          "answer": "actions",
+          "feedback": "All three items in the first list are actions a patient can take and see the result of. The other lists mix in quality targets or design choices.",
+          "level": "straightforward"
+        },
+        {
+          "id": "requirements-weak",
+          "prompt": "Why is 'The system should handle many users' a weak requirement?",
+          "options": [
+            {
+              "id": "vague",
+              "label": "It does not say how many users, doing what, or what 'handle' means, so nobody can test it."
+            },
+            {
+              "id": "never-users",
+              "label": "Requirements must never mention users, because users are not part of the system being built.",
+              "why": "Requirements are usually about what users and other systems need, so mentioning them is normal."
+            },
+            {
+              "id": "functional",
+              "label": "It is a functional requirement, and functional requirements should be avoided in favour of quality ones.",
+              "why": "Functional requirements are essential. This statement is weak because it cannot be tested, not because of its type."
+            }
+          ],
+          "answer": "vague",
+          "feedback": "A testable requirement names the operation, the load and what counts as success. Without those, two engineers can disagree about whether the system meets it.",
+          "level": "intermediate"
+        },
+        {
+          "id": "requirements-split",
+          "level": "tricky",
+          "prompt": "A draft says: \"A patient receives an email confirmation within 60 seconds of booking.\" How is this best classified?",
+          "options": [
+            {
+              "id": "functional-only",
+              "label": "It is purely functional, because it describes a feature (sending an email) and the time limit is just a detail.",
+              "why": "The 60-second limit is a quality target. Treating the sentence as purely functional hides the number that someone must test."
+            },
+            {
+              "id": "quality-only",
+              "label": "It is purely a quality requirement, because it contains a number and numbers always indicate quality targets.",
+              "why": "A confirmation being sent at all is behaviour a patient can observe, which makes that part functional."
+            },
+            {
+              "id": "both",
+              "label": "It mixes a functional part (a confirmation is sent) with a quality target (within 60 seconds); split them so each can be tested."
+            }
+          ],
+          "answer": "both",
+          "feedback": "Real requirements often mix both kinds in one sentence. Separating them makes it clear what to build (send a confirmation) and what to measure (how quickly)."
+        }
+      ]
+    },
+    {
+      "id": "measurable-targets",
+      "level": "foundations",
+      "title": "Making a quality requirement measurable",
+      "goal": "Turn 'fast' and 'reliable' into targets that someone else could test, including what counts as available.",
+      "taskId": "requirements",
+      "refs": [
+        "sei",
+        "sre"
+      ],
+      "blocks": [
+        {
+          "heading": "In plain words",
+          "text": "'The booking API should be fast' leaves room for interpretation. A measurable target says exactly what is measured and under which conditions, so two people running the same test get the same answer. The SEI describes this as a quality attribute scenario: who or what causes an event, what the event is, the situation it happens in, what the system does, and how the response is measured."
+        },
+        {
+          "heading": "A checklist for a response-time target",
+          "list": [
+            "Operation: which request? For example the reserve request, not 'the API'.",
+            "Measured where: at the client, at the service, or at the database? Different places give different numbers because network time is included at some and not others.",
+            "Workload: how many requests per second, and which kind (valid requests only, or a realistic mix).",
+            "Window: how long is the test or the period being judged.",
+            "Which requests count: do failed or invalid requests count in the percentage?",
+            "Threshold: the number that separates good from bad, usually as a percentile (see Step 5)."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Worked example",
+          "kind": "example",
+          "list": [
+            "Weak: 'Booking should be fast.'",
+            "Better (illustrative): 'During a 15-minute test at 40 valid booking requests per second, at least 95% of reserve requests receive a response within 300 ms, measured at the booking service.'",
+            "Check it against the list: operation (reserve), where (the service), workload (40 requests per second, valid ones), window (15 minutes), which count (valid requests), threshold (95% within 300 ms)."
+          ],
+          "labels": true,
+          "note": "The figures are proposed targets, not a benchmark or a promise about any real system."
+        },
+        {
+          "heading": "Availability needs a definition too",
+          "text": "'99.9% available per month' is incomplete until you say what counts as available. Choose one reading and state it:",
+          "list": [
+            "Time-based: the service is up if it can answer at all. For example, a 30-day month has 30 × 24 × 60 = 43,200 minutes, and 0.1% of that is 43.2 minutes of allowed full outage.",
+            "Request-based: at least 99.9% of valid requests in the month get a successful response, measured at the service. This reading allows a different pattern of failures."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "list": [
+            "A bare 'p95 ≤ 200 ms' still leaves out the operation, the measurement point, the workload and the window.",
+            "A bare '99.9% available' leaves out what counts as down and over which period.",
+            "Tighter targets usually cost more, and a target measured under unrealistically light traffic can miss a real bottleneck."
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "id": "measurable-targets",
+          "prompt": "Which addition makes 'booking should be fast' more testable?",
+          "options": [
+            {
+              "id": "conditions",
+              "label": "Specify the request, measurement window, workload and response-time target."
+            },
+            {
+              "id": "tool",
+              "label": "Name a caching product and promise that it will make the booking API fast.",
+              "why": "A product name is a design choice. It does not tell anyone what users should experience or how to test it."
+            },
+            {
+              "id": "adverb",
+              "label": "Rewrite it as \"booking should be very fast\" so the expectation is stronger.",
+              "why": "A stronger word is still not a number. Nobody can test \"very fast\"."
+            }
+          ],
+          "answer": "conditions",
+          "feedback": "Conditions and a measurement tell you how to evaluate the requirement. A technology name alone does not say what users should experience.",
+          "level": "straightforward"
+        },
+        {
+          "id": "target-missing-detail",
+          "prompt": "A draft says 'p95 API latency ≤ 200 ms.' Which question must be answered before anyone can test it?",
+          "options": [
+            {
+              "id": "language",
+              "label": "Which programming language and web framework the service is built with, and which version?",
+              "why": "The language might affect results, but it does not define what is being measured or how to judge pass or fail."
+            },
+            {
+              "id": "cloud",
+              "label": "Which cloud provider and region hosts the service, and what instance size it runs on?",
+              "why": "Hosting might matter later, but the target itself is still undefined without the operation, measurement point, workload and window."
+            },
+            {
+              "id": "which-where",
+              "label": "Which request is measured, where, under what workload and over what time window?"
+            }
+          ],
+          "answer": "which-where",
+          "feedback": "Without the operation, the measurement point, the workload and the window, two test runs can disagree about whether the target was met.",
+          "level": "intermediate"
+        },
+        {
+          "id": "availability-budget",
+          "prompt": "Illustrative arithmetic: if '99.9% available' is measured by time over a 30-day month, about how long may the service be completely down?",
+          "options": [
+            {
+              "id": "four",
+              "label": "About 4 minutes (4.32).",
+              "why": "That is the budget for 99.99%. 99.9% allows 0.1% of the month, which is 0.001 × 43,200 minutes."
+            },
+            {
+              "id": "forty-three",
+              "label": "About 43 minutes (43.2)."
+            },
+            {
+              "id": "seven-hours",
+              "label": "About 7 hours (7.2).",
+              "why": "That is the budget for 99%. 99.9% allows only 0.1% of the month, which is 0.001 × 43,200 minutes."
+            }
+          ],
+          "answer": "forty-three",
+          "feedback": "A 30-day month has 43,200 minutes and 0.1% of it is 43.2 minutes. This is only the time-based reading. Whether 'available' means time up or requests succeeding must be stated in the requirement.",
+          "level": "intermediate"
+        },
+        {
+          "id": "target-measurement-point",
+          "level": "tricky",
+          "prompt": "A team measures p95 = 180 ms at the booking service and declares \"p95 ≤ 200 ms\" met. Mobile users still report pages taking about 400 ms. What is the most likely explanation?",
+          "options": [
+            {
+              "id": "where",
+              "label": "It was measured at the service. Users also wait on the network and the client, so the measurement point must be part of the requirement."
+            },
+            {
+              "id": "meaningless",
+              "label": "Percentiles are unreliable for latency data, so the 180 ms figure cannot be trusted and should be discarded.",
+              "why": "The percentile is fine. The issue is where it was measured, not the statistic."
+            },
+            {
+              "id": "wrong-users",
+              "label": "The users must be mistaken, because the target was measured and met, and measurements outweigh reports.",
+              "why": "Both numbers can be true. They measure different spans of the request path."
+            }
+          ],
+          "answer": "where",
+          "feedback": "A target measured at the service says nothing about time spent on the network or in the browser. If the goal is user-perceived speed, state a measurement point that includes those parts."
+        }
+      ]
+    },
+    {
+      "id": "latency-throughput",
+      "level": "applying",
+      "title": "Latency and throughput",
+      "goal": "Tell apart how long one request takes from how many requests finish per second, and relate the two.",
+      "taskId": "requirements",
+      "refs": [
+        "sre"
+      ],
+      "blocks": [
+        {
+          "heading": "In plain words",
+          "text": "Latency is how long one operation takes from start to finish, such as one booking request. Throughput is how many operations finish per unit of time. They answer different questions: 'how long does one patient wait?' and 'how many patients can we serve per second?'",
+          "terms": [
+            "Latency",
+            "Throughput"
+          ]
+        },
+        {
+          "heading": "An analogy",
+          "text": "A kitchen with one cook makes a meal in 20 minutes, so each meal has 20 minutes of latency and the kitchen finishes 3 meals an hour. Add three more cooks working side by side and the kitchen finishes 12 meals an hour, but any single meal still takes 20 minutes. Throughput rose and latency did not move. If orders pile up faster than the cooks can work, meals wait in line, so latency grows while throughput stays at its maximum."
+        },
+        {
+          "heading": "Worked example",
+          "kind": "example",
+          "list": [
+            "600 requests finish during a 10-second interval. Throughput is 600 ÷ 10 = 60 requests per second.",
+            "You cannot tell any single request's latency from that rate alone, because requests overlap. If they ran strictly one after another each would take about 16.7 ms; if 12 were in progress at once each could take about 200 ms.",
+            "A steady-state relationship called Little's Law links these: the average number of requests in progress equals throughput times average latency. Here 60 per second × 0.2 s = 12 in progress. It is a statement about long-term averages in a steady (stationary) system, not about individual requests."
+          ]
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "text": "Say which one you mean when you say 'faster'. Adding identical servers raises how many requests the system can finish per second. When nothing is waiting, it does not make one request's own work shorter. When requests are queuing, the extra capacity also cuts the waiting part of their latency."
+        }
+      ],
+      "checks": [
+        {
+          "id": "latency-throughput",
+          "prompt": "If 600 requests finish in 10 seconds, what is their average completion rate for that interval?",
+          "options": [
+            {
+              "id": "six",
+              "label": "6 requests per second",
+              "why": "That divides in the wrong direction. Completed requests divided by seconds is 600 ÷ 10."
+            },
+            {
+              "id": "sixty",
+              "label": "60 requests per second"
+            },
+            {
+              "id": "six-thousand",
+              "label": "6,000 requests per second",
+              "why": "That multiplies instead of dividing. Throughput is completed requests divided by elapsed seconds."
+            }
+          ],
+          "answer": "sixty",
+          "feedback": "Divide completed requests by elapsed seconds: 600 ÷ 10 = 60. This is throughput over the interval, not the latency of a single request.",
+          "level": "straightforward"
+        },
+        {
+          "id": "latency-add-server",
+          "prompt": "The clinic adds a second identical booking server. Traffic is light, so no requests are queuing. Each request still runs the same code in the same time, and the database is not the limit. What most likely changes?",
+          "options": [
+            {
+              "id": "half-time",
+              "label": "Every request now takes half as long, because two servers share the work of each request.",
+              "why": "A second server lets two requests be worked on at once. It does not make one request's work shorter."
+            },
+            {
+              "id": "less-capacity",
+              "label": "Throughput must fall, because two servers spend extra time coordinating with each other.",
+              "why": "Some coordination cost can exist, but for independent requests it is usually small. Extra capacity is the usual effect."
+            },
+            {
+              "id": "more-capacity",
+              "label": "The most the system can finish per second rises; the time one request takes does not drop by itself."
+            }
+          ],
+          "answer": "more-capacity",
+          "feedback": "More servers add parallel capacity, which raises how many requests the system can finish per second. When nothing is queuing, one request still does the same work, so its latency does not fall. If requests were queuing, the extra capacity would also shorten their waiting time.",
+          "level": "intermediate"
+        },
+        {
+          "id": "littles-law",
+          "prompt": "Illustrative steady state: 50 requests finish per second and each takes 0.2 seconds on average. About how many requests are in progress at any moment?",
+          "options": [
+            {
+              "id": "ten",
+              "label": "About 10"
+            },
+            {
+              "id": "two-fifty",
+              "label": "About 250",
+              "why": "That divides 50 by 0.2. Little's Law multiplies: in progress = throughput × average latency."
+            },
+            {
+              "id": "tiny",
+              "label": "About 0.004",
+              "why": "That divides 0.2 by 50. Little's Law multiplies throughput by latency."
+            }
+          ],
+          "answer": "ten",
+          "feedback": "50 per second × 0.2 seconds = 10 in progress on average. This is Little's Law for a steady system, using long-term averages.",
+          "level": "intermediate"
+        },
+        {
+          "id": "latency-saturation",
+          "level": "tricky",
+          "prompt": "Illustrative load test: at 500 requests per second offered, the system completes about 500 per second with p95 of 80 ms. At 800 offered, it still completes about 500 per second and p95 is 900 ms. What is the best interpretation?",
+          "options": [
+            {
+              "id": "rising",
+              "label": "Throughput must be rising, because latency rose; slower responses mean the system is doing more work at 800 offered.",
+              "why": "Completed throughput stayed at about 500 per second. Rising latency here reflects waiting, not more work finished."
+            },
+            {
+              "id": "saturated",
+              "label": "The system is saturated near 500 requests per second: extra requests queue, so latency climbs while completed throughput stays flat."
+            },
+            {
+              "id": "cache",
+              "label": "Caches were flushed under the heavier load, so more requests missed the cache and each one got slower at 800 offered.",
+              "why": "Nothing in the data mentions caches, and flat completed throughput with rising latency is the usual signature of queuing at saturation."
+            }
+          ],
+          "answer": "saturated",
+          "feedback": "This pattern, with flat throughput and climbing tail latency, is the classic sign of a saturated resource and a growing queue. It tells you where the capacity limit sits."
+        }
+      ]
+    },
+    {
+      "id": "percentiles",
+      "level": "applying",
+      "title": "Percentiles and slow requests",
+      "goal": "Read and calculate a percentile, and explain why an average can hide slow requests.",
+      "taskId": "requirements",
+      "refs": [
+        "sre",
+        "percentiles"
+      ],
+      "blocks": [
+        {
+          "heading": "In plain words",
+          "text": "An average squeezes every request time into one number, so a few very slow requests can hide behind many fast ones. A percentile answers a different question: below which time did a given share of requests finish? The 95th percentile (p95) is the time that 95% of the observations are at or below."
+        },
+        {
+          "heading": "How to calculate one (nearest-rank method)",
+          "list": [
+            "Sort the observed times from fastest to slowest.",
+            "Work out the rank: rank = ceil(percentile ÷ 100 × number of observations).",
+            "Read the value at that rank. That value is the percentile."
+          ],
+          "ordered": true
+        },
+        {
+          "heading": "Worked example",
+          "kind": "example",
+          "list": [
+            "Twenty illustrative request times in milliseconds, already sorted: 80, 85, 90, 90, 95, 100, 100, 105, 110, 110, 115, 120, 120, 125, 130, 140, 150, 160, 900, 2000.",
+            "Average: the times add up to 4,925, and 4,925 ÷ 20 is about 246 ms. Almost no request actually took 246 ms.",
+            "p50: rank = ceil(0.50 × 20) = 10, so the 10th value, 110 ms.",
+            "p90: rank 18, so 160 ms.",
+            "p95: rank = ceil(0.95 × 20) = 19, so 900 ms.",
+            "Reading: 18 of 20 requests finished within 160 ms, yet two were very slow. The average describes neither the typical request nor the slow tail; the percentiles do."
+          ],
+          "note": "These figures are made up to teach the method; they are not measurements of the Academy.",
+          "labels": true
+        },
+        {
+          "heading": "Why the slow tail matters",
+          "text": "Suppose loading one page makes 20 calls and each call independently has a 5% chance of being slower than the p95 time. The chance that at least one call is slower is 1 − 0.95^20, about 64%. So many page views feel slow even though 'only 5%' of calls are slow.",
+          "note": "This is an illustration under an independence assumption, not a measured rate."
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "list": [
+            "p95 says that at least 95% of observations were at or below the value. It says nothing about how slow the other 5% were.",
+            "Percentile methods differ slightly, especially for small samples, so state the method when it matters.",
+            "Do not average p95 values from different servers and call the result the overall p95. Combine the underlying measurements or histograms instead."
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "id": "percentile-latency",
+          "prompt": "In 100 sorted request times the 95th value is 300 ms. What does that tell you?",
+          "options": [
+            {
+              "id": "all",
+              "label": "Every request took at most 300 ms, including the slowest five.",
+              "why": "The percentile bounds only 95 of the 100. The slowest five could be far slower than 300 ms."
+            },
+            {
+              "id": "five",
+              "label": "Exactly five requests took exactly 300 ms and the rest were faster.",
+              "why": "A percentile is a position in the sorted list, not a count of requests with that exact time."
+            },
+            {
+              "id": "distribution",
+              "label": "At least 95 of the 100 observed requests took at most 300 ms."
+            }
+          ],
+          "answer": "distribution",
+          "feedback": "The 95th sorted observation bounds at least 95 observations. It does not guarantee that the slowest five meet the same deadline.",
+          "level": "straightforward"
+        },
+        {
+          "id": "percentile-rank",
+          "prompt": "Using the 20 sorted times in the worked example and the nearest-rank method, what is p90?",
+          "options": [
+            {
+              "id": "one-sixty",
+              "label": "160 ms"
+            },
+            {
+              "id": "nine-hundred",
+              "label": "900 ms",
+              "why": "That is p95. For p90 the rank is ceil(0.90 × 20) = 18, which is the 18th value."
+            },
+            {
+              "id": "two-forty-six",
+              "label": "About 246 ms",
+              "why": "That is the average, not a percentile. A percentile is read from the sorted list at a rank."
+            }
+          ],
+          "answer": "one-sixty",
+          "feedback": "The rank is ceil(0.90 × 20) = 18. The 18th sorted value is 160 ms.",
+          "level": "intermediate"
+        },
+        {
+          "id": "percentile-average",
+          "prompt": "Illustrative: Service A has an average of 120 ms and a p95 of 1,800 ms. Service B has an average of 150 ms and a p95 of 300 ms. Users complain that 'sometimes the page hangs'. Which is the stronger lead?",
+          "options": [
+            {
+              "id": "b-average",
+              "label": "Service B, because its average is higher.",
+              "why": "A higher average is not what 'sometimes hangs' looks like. Occasional hangs show up in the tail, and B's p95 is only 300 ms."
+            },
+            {
+              "id": "a-tail",
+              "label": "Service A: its p95 shows a slow tail that its lower average hides."
+            },
+            {
+              "id": "incomparable",
+              "label": "Neither, because averages and percentiles cannot be compared.",
+              "why": "They measure different things, but together they are informative. A low average with a very high p95 is a classic sign of a slow tail."
+            }
+          ],
+          "answer": "a-tail",
+          "feedback": "At least 5% of A's requests took 1,800 ms or longer, which fits 'sometimes the page hangs', even though its average looks fine.",
+          "level": "intermediate"
+        },
+        {
+          "id": "percentile-merge",
+          "level": "tricky",
+          "prompt": "Illustrative: server A handles 90% of requests and reports p95 = 100 ms. Server B handles 10% and reports p95 = 2,000 ms. A dashboard shows the overall p95 as 1,050 ms, the average of the two. What is the right conclusion?",
+          "options": [
+            {
+              "id": "average-ok",
+              "label": "It is correct, because the overall p95 is simply the average of the per-server p95 values.",
+              "why": "A percentile depends on the whole distribution, so averaging percentiles does not give the percentile of the combined data."
+            },
+            {
+              "id": "weighted",
+              "label": "It is wrong, but a traffic-weighted average (0.9 × 100 + 0.1 × 2,000 = 290 ms) gives the right value.",
+              "why": "Weighting makes the number look more careful, but a weighted average of percentiles is still not the percentile of the combined data."
+            },
+            {
+              "id": "cannot-derive",
+              "label": "It cannot be derived from per-server p95 values; compute it from the combined raw measurements or histograms."
+            }
+          ],
+          "answer": "cannot-derive",
+          "feedback": "Percentiles do not combine by averaging, weighted or not. Keep raw measurements or histograms so the overall percentile can be computed from the combined data."
+        }
+      ]
+    },
+    {
+      "id": "scaling",
+      "level": "applying",
+      "title": "Scaling and bottlenecks",
+      "goal": "Explain scaling up and scaling out, and find the part of a system that actually limits capacity.",
+      "taskId": "invariant",
+      "refs": [
+        "scaling",
+        "sre"
+      ],
+      "blocks": [
+        {
+          "heading": "In plain words",
+          "text": "Scalability describes how a system's capacity changes as demand grows and resources are added. Scaling up (vertical scaling) means using a bigger machine. Scaling out (horizontal scaling) means adding more machines. A bottleneck is the resource that limits the whole system's throughput first.",
+          "terms": [
+            "Scalability",
+            "Scaling up (vertical scaling)",
+            "Scaling out (horizontal scaling)",
+            "bottleneck"
+          ]
+        },
+        {
+          "heading": "Trade-offs between the two",
+          "list": [
+            "Scaling up is simple because there is still one machine to reason about, but a single machine has a ceiling and is a single point of failure.",
+            "Scaling out can keep adding capacity and survive the loss of one machine, but the work must be divisible: instances must not depend on state that only one of them holds, and shared parts need coordination."
+          ]
+        },
+        {
+          "heading": "Worked example: the bottleneck moves",
+          "kind": "example",
+          "list": [
+            "Illustrative scenario: demand grows from 40 to 400 booking requests per second. The team adds booking-service instances and service CPU stays low.",
+            "All instances insert into the same database, and in this made-up scenario that database can accept about 150 inserts per second. Throughput stays near 150 however many service instances exist.",
+            "A reliable routine is: measure, find the most saturated resource, change that, then measure again. Here that points at the database (for example, inspecting its slow queries), not at more service instances."
+          ],
+          "note": "Actual capacity must be measured; the 150 is invented for the example."
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "list": [
+            "'More instances give unlimited capacity' is false whenever a shared dependency is the limit.",
+            "Speeding up a part that is not the bottleneck changes little. Optimise what the measurements point at."
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "id": "scaling",
+          "prompt": "What can limit a system after adding more booking-service instances?",
+          "options": [
+            {
+              "id": "database",
+              "label": "A shared database that cannot keep up."
+            },
+            {
+              "id": "nothing",
+              "label": "Nothing; more service instances guarantee unlimited capacity.",
+              "why": "All instances may depend on the same database or other shared resource, and that resource can become the limit."
+            },
+            {
+              "id": "colour",
+              "label": "The colour scheme of the booking page.",
+              "why": "Page styling does not limit how many requests the backend can complete per second."
+            }
+          ],
+          "answer": "database",
+          "feedback": "All instances may depend on the same database. Measure the actual bottleneck before choosing the next change.",
+          "level": "straightforward"
+        },
+        {
+          "id": "scaling-vocabulary",
+          "prompt": "Replacing one server with a larger, more powerful one is called:",
+          "options": [
+            {
+              "id": "out",
+              "label": "Scaling out (horizontal scaling)",
+              "why": "Scaling out adds more machines. Here a single machine is replaced by a bigger one."
+            },
+            {
+              "id": "up",
+              "label": "Scaling up (vertical scaling)"
+            },
+            {
+              "id": "load-test",
+              "label": "Load testing the existing server",
+              "why": "Load testing measures behaviour under demand. It does not change the hardware."
+            }
+          ],
+          "answer": "up",
+          "feedback": "A bigger machine is scaling up. Adding more machines is scaling out.",
+          "level": "straightforward"
+        },
+        {
+          "id": "bottleneck-next-step",
+          "prompt": "A load test shows: service CPU 30%, database CPU 95%, and p95 latency rising as traffic grows. What is the best next step?",
+          "options": [
+            {
+              "id": "more-service",
+              "label": "Add more booking-service instances, because the service is the main component in the request path.",
+              "why": "The service has spare CPU. Adding more instances would only send more load to a database that is already close to saturated."
+            },
+            {
+              "id": "nothing-learned",
+              "label": "Stop testing, because these numbers alone cannot tell us anything about where the limit is.",
+              "why": "The numbers point clearly at the database. Measurements are exactly how you choose what to change."
+            },
+            {
+              "id": "database-first",
+              "label": "Investigate and relieve the database, for example by inspecting slow queries, then measure again."
+            }
+          ],
+          "answer": "database-first",
+          "feedback": "The most saturated resource is the likely bottleneck. Change it, then measure again to confirm the effect.",
+          "level": "intermediate"
+        },
+        {
+          "id": "scaling-worse",
+          "level": "tricky",
+          "prompt": "Illustrative: a team doubles the booking-service instances to fix slowness while the database CPU is at 95%. Afterwards, p95 latency gets worse. What is the most plausible reason?",
+          "options": [
+            {
+              "id": "more-load",
+              "label": "More instances send more concurrent work to the same saturated database, so requests wait longer there."
+            },
+            {
+              "id": "coordination",
+              "label": "The service instances now spend their time locking each other out, which slows every request.",
+              "why": "Stateless service instances normally do not lock each other. The data points at the shared database, which was already near saturation."
+            },
+            {
+              "id": "unrelated",
+              "label": "Instance count cannot affect p95 latency at all, because latency is a property of each request alone.",
+              "why": "Instance count can change how much load reaches a shared dependency, and that can change latency a lot."
+            }
+          ],
+          "answer": "more-load",
+          "feedback": "Scaling out a tier that is not the bottleneck can push more load onto the one that is. Fix or relieve the saturated resource first, then measure again."
+        }
+      ]
+    },
+    {
+      "id": "booking-invariant",
+      "level": "advanced",
+      "title": "One slot, two requests",
+      "goal": "Explain a check-then-write race, and how a database constraint keeps 'one booking per slot' true under concurrency.",
+      "taskId": "invariant",
+      "refs": [
+        "unique",
+        "sei",
+        "isolation"
+      ],
+      "blocks": [
+        {
+          "heading": "In plain words",
+          "text": "An invariant is a rule that must still be true after every valid change. For the clinic, the rule is: at most one committed booking per slot ID. Trouble starts when two requests are in flight at the same time, because their steps can interleave. A read is only a snapshot of the moment it was taken; it is not a reservation."
+        },
+        {
+          "heading": "The race, step by step (no protection)",
+          "kind": "example",
+          "list": [
+            "Request A reads slot 42: it is open.",
+            "Request B reads slot 42: it is also open, because A has not written anything yet.",
+            "A inserts a booking for slot 42.",
+            "B inserts a booking for slot 42. Nothing stops it, so slot 42 now has two bookings and the invariant is broken."
+          ],
+          "ordered": true
+        },
+        {
+          "heading": "The fix: let the database enforce the rule",
+          "text": "Declare slot_id as NOT NULL and UNIQUE on the bookings table. The database then refuses to commit a second booking for the same slot ID, no matter how many service instances exist or how their steps interleave. The service catches the uniqueness violation and returns a conflict outcome to B (in HTTP, commonly status 409). The earlier read can still be used to show a friendly message, but correctness no longer depends on it."
+        },
+        {
+          "heading": "What PostgreSQL does in the race",
+          "text": "In PostgreSQL, if B tries to insert while A's conflicting insert is still uncommitted, B waits to learn A's outcome. If A commits, B receives the uniqueness error. If A rolls back, B's insert can succeed. This assumes an immediate (not deferred) constraint and no cancellations, which are outside this lesson's scope."
+        },
+        {
+          "heading": "Limits of the fixed-slot assumption",
+          "kind": "watch",
+          "text": "The unique constraint works because each slot has one stable ID. If patients could book arbitrary time ranges, for example 09:00-10:00 and 09:30-10:30, the two bookings would have different IDs and overlap without violating a unique constraint on one column. That needs a different mechanism, such as an exclusion constraint or explicit locking. These are later topics; for now, name the limit in your assignment."
+        }
+      ],
+      "checks": [
+        {
+          "id": "booking-invariant",
+          "prompt": "What prevents two committed bookings for the same non-null slot ID in this example?",
+          "options": [
+            {
+              "id": "read",
+              "label": "Both requests first checking whether the slot is available.",
+              "why": "Both checks can pass before either write, as the race above shows. A read is not a reservation."
+            },
+            {
+              "id": "constraint",
+              "label": "An enforced unique constraint on the booking slot ID."
+            },
+            {
+              "id": "logging",
+              "label": "The service logging both incoming requests.",
+              "why": "Logging records what happened but does not stop the second insert."
+            }
+          ],
+          "answer": "constraint",
+          "feedback": "Both checks can occur before either write. A unique constraint enforces the rule at the database write boundary; the service must handle the conflict. It can introduce waiting under contention, and unique IDs alone cannot prevent overlapping intervals with different IDs.",
+          "level": "straightforward"
+        },
+        {
+          "id": "race-ordering",
+          "prompt": "With no unique constraint, which ordering of events breaks the invariant?",
+          "options": [
+            {
+              "id": "sequential",
+              "label": "A reads open, A inserts, B reads booked, B shows 'unavailable'.",
+              "why": "Here B's read happens after A's write, so B sees the booking and never inserts. The invariant holds."
+            },
+            {
+              "id": "b-first",
+              "label": "B reads open, B inserts, A reads booked, A shows 'unavailable'.",
+              "why": "This is also sequential, with B winning. Only one insert happens, so the invariant holds."
+            },
+            {
+              "id": "both-read-first",
+              "label": "A reads open, B reads open, A inserts, B inserts."
+            }
+          ],
+          "answer": "both-read-first",
+          "feedback": "The danger is when both reads happen before either write. Then both requests believe the slot is open and both insert.",
+          "level": "intermediate"
+        },
+        {
+          "id": "race-limit",
+          "prompt": "Bookings change to arbitrary time ranges, such as 09:00-10:00 and 09:30-10:30, each with its own ID. Does a unique constraint on the booking ID still prevent a double-booked doctor?",
+          "options": [
+            {
+              "id": "no-overlap",
+              "label": "No. The IDs differ, so the constraint does not see a conflict; stopping overlap needs a different mechanism."
+            },
+            {
+              "id": "yes-unique",
+              "label": "Yes, because every booking has a unique ID, and unique IDs mean no two bookings can ever overlap in time.",
+              "why": "Unique booking IDs only stop the same ID appearing twice. Two different IDs can still describe overlapping times."
+            },
+            {
+              "id": "yes-check",
+              "label": "Yes, as long as the service checks for overlapping bookings just before it inserts the new one.",
+              "why": "A check before the insert has the same race as before: two requests can both pass the check and then both insert."
+            }
+          ],
+          "answer": "no-overlap",
+          "feedback": "A unique constraint compares equal values. Overlapping time ranges are different values, so the fixed-slot guarantee does not carry over.",
+          "level": "intermediate"
+        },
+        {
+          "id": "invariant-read-committed",
+          "level": "tricky",
+          "prompt": "A service starts a transaction in PostgreSQL at the default isolation level, runs SELECT to confirm the slot has no booking, then INSERTs the booking. There is no unique constraint. Two clients do this for the same slot at the same moment. What can happen?",
+          "options": [
+            {
+              "id": "atomic",
+              "label": "The transaction makes check-then-insert atomic, so only one client can succeed.",
+              "why": "A transaction groups statements but does not by itself stop another transaction from inserting in between at the default Read Committed level."
+            },
+            {
+              "id": "auto-lock",
+              "label": "PostgreSQL automatically locks the missing row when SELECT finds nothing, so the second client waits.",
+              "why": "There is no row to lock. A SELECT that finds nothing does not reserve anything."
+            },
+            {
+              "id": "both-insert",
+              "label": "Both SELECTs can see no booking, and both INSERTs can commit, leaving two bookings for the slot."
+            }
+          ],
+          "answer": "both-insert",
+          "feedback": "At the default Read Committed level, a SELECT sees only data committed before the query began, so both clients can see an open slot. The unique constraint on the slot ID is what actually stops the second insert."
+        }
+      ]
+    },
+    {
+      "id": "review-a-design",
+      "level": "advanced",
+      "title": "Review a draft design",
+      "goal": "Use everything so far to find the weakest parts of a short design and choose the right fixes.",
+      "refs": [
+        "sei",
+        "sre",
+        "unique"
+      ],
+      "blocks": [
+        {
+          "heading": "In plain words",
+          "text": "Reviewing a design is a skill of its own. You read it against a short checklist and ask, for each part, whether someone else could test it or break it. This is the same habit you will need to check your own assignment before you confirm your self-review."
+        },
+        {
+          "heading": "A four-part review checklist",
+          "list": [
+            "Requirements: is each quality target testable (operation, measurement point, workload, window, which requests count, threshold)? Are assumptions labelled?",
+            "Components: are the parts, their responsibilities and the direction of requests clear?",
+            "Rule enforcement: for each rule that must always hold, which component enforces it, and does that hold under concurrent requests?",
+            "Limits: what does the design not cover, and is that written down?"
+          ],
+          "labels": true
+        },
+        {
+          "heading": "The draft to review",
+          "kind": "example",
+          "list": [
+            "Functional: users can book slots.",
+            "Quality: the system is fast; it is 99.9% available.",
+            "Flow: Browser → Booking service → Database. The service checks that the slot is free, then inserts the booking. The database has no uniqueness rule on the slot.",
+            "Notes: none."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "How to work through it",
+          "text": "Go through the checklist one part at a time and write down what you would change before you answer. Then try the questions below. They are the kinds of issues your own draft should be checked for."
+        }
+      ],
+      "checks": [
+        {
+          "id": "review-requirements",
+          "prompt": "Which improvement best fixes the quality requirements 'the system is fast; it is 99.9% available'?",
+          "options": [
+            {
+              "id": "make-testable",
+              "label": "Name the operation, measurement point, workload, window and threshold for speed, and define what counts as available."
+            },
+            {
+              "id": "one-word",
+              "label": "Replace both with the single word 'reliable', because one clear word is easier for everyone to remember.",
+              "why": "That is even less testable. A single adjective cannot be measured."
+            },
+            {
+              "id": "delete",
+              "label": "Delete the quality requirements, because they cannot be tested and an untestable requirement has no value.",
+              "why": "They can be tested once they are written with conditions. Removing them would leave the design with nothing to be judged against."
+            }
+          ],
+          "answer": "make-testable",
+          "feedback": "Both statements are missing conditions. Adding the conditions makes each one testable, which is the whole point of a requirement.",
+          "level": "intermediate"
+        },
+        {
+          "id": "review-booking-step",
+          "prompt": "Which change fixes the most serious problem in the draft's booking step?",
+          "options": [
+            {
+              "id": "check-twice",
+              "label": "Have the service check availability twice, a moment apart, before it inserts the booking.",
+              "why": "Two checks can both pass before either insert, so the race remains."
+            },
+            {
+              "id": "unique-constraint",
+              "label": "Add a UNIQUE NOT NULL constraint on slot_id and map the violation to a conflict response."
+            },
+            {
+              "id": "disable-button",
+              "label": "Have the browser disable the Book button after the first click, so a second click is blocked.",
+              "why": "That only affects one browser. Other patients' requests, and direct requests, are unaffected."
+            }
+          ],
+          "answer": "unique-constraint",
+          "feedback": "The rule must be enforced where all writes meet. The database constraint does that, and the service reports the conflict.",
+          "level": "intermediate"
+        },
+        {
+          "id": "review-claims",
+          "prompt": "After adding the constraint, which statement about the corrected design is accurate?",
+          "options": [
+            {
+              "id": "latency",
+              "label": "It guarantees the booking service meets its response-time target, because the database now does all of the checking work.",
+              "why": "The constraint protects correctness. Response time must be measured against its own target."
+            },
+            {
+              "id": "availability",
+              "label": "It removes the need to define an availability target, because correct bookings mean the system is available.",
+              "why": "Availability is a separate quality requirement and still needs a definition."
+            },
+            {
+              "id": "accurate",
+              "label": "Under the fixed-slot assumption, one committed booking per slot ID holds with several service instances; overlapping time ranges are not covered."
+            }
+          ],
+          "answer": "accurate",
+          "feedback": "The constraint protects one rule under one assumption. Write the limits down, and keep speed and availability as their own measurable targets.",
+          "level": "intermediate"
+        },
+        {
+          "id": "review-timeout-retry",
+          "level": "tricky",
+          "prompt": "The slot has a unique constraint. A client sends POST /bookings, the request times out, but the booking was actually committed. The client retries and receives a 409 Conflict. What is the best explanation and fix?",
+          "options": [
+            {
+              "id": "remove-constraint",
+              "label": "The constraint is the bug: remove it so the retry can go through, and handle duplicates some other way later.",
+              "why": "Removing it would bring back double bookings for different patients. The fix is to recognise a repeat of the same request, not to weaken the rule."
+            },
+            {
+              "id": "idempotency",
+              "label": "The constraint correctly rejected the second insert. Use an idempotency key, or return the existing booking when it belongs to the same patient."
+            },
+            {
+              "id": "retry-conflict",
+              "label": "The service should retry the insert automatically whenever it hits a conflict, until the insert finally succeeds.",
+              "why": "A conflict means the slot is already held, so repeating the insert cannot succeed. Automatic retries suit transient failures such as timeouts, not uniqueness violations."
+            }
+          ],
+          "answer": "idempotency",
+          "feedback": "The database is right to refuse a second booking for the slot. The remaining problem is that the client cannot tell its own earlier success from someone else's booking. Idempotency keys (a later topic) solve that."
+        }
       ]
     }
   ]

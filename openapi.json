@@ -16,7 +16,7 @@
         "summary": "Read published curriculum excluding assessment answer keys",
         "responses": {
           "200": {
-            "description": "Published curriculum",
+            "description": "Published curriculum. A lesson with a guided path also carries a derived timing object (reading minutes at wordsPerMinute, step count and question count) and a readMinutes value on each step. Reading time is an estimate from the explanation text; answering time is not estimated.",
             "content": {
               "application/json": {
                 "schema": {
@@ -484,7 +484,7 @@
           },
           "summary": {
             "type": "object",
-            "description": "Derived lesson, track, objective score, history, streak and topic data."
+            "description": "Derived lesson, track, objective score, history, streak, daysStudied (the total number of local calendar days with a saved action; it does not reset after a gap), topic and resume data. A lesson row also carries assignment {parts, written, earlierDraft} when the lesson splits its assignment into parts. resume is null before any saved activity; otherwise it gives lastAt, returning (the last activity was on an earlier local day), the current lesson and first unfinished guided step, and optionally one earlier finished check to recall. It is read-only and recalling a question saves nothing."
           },
           "legacy": {
             "type": [
@@ -631,6 +631,30 @@
             "required": [
               "type",
               "lessonId",
+              "practiceId",
+              "answer"
+            ],
+            "description": "Saves the latest answer to a guided-path check question. The server compares it with the curriculum key. A guided step is complete when all its questions are answered correctly, and that earns the study task mapped to the step. A correct answer is kept and later answers to it are ignored. The answer is not an assessment score.",
+            "properties": {
+              "type": {
+                "const": "guided-practice"
+              },
+              "lessonId": {
+                "type": "string"
+              },
+              "practiceId": {
+                "type": "string"
+              },
+              "answer": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "lessonId",
               "taskId",
               "checked"
             ],
@@ -666,6 +690,51 @@
               "text": {
                 "type": "string",
                 "maxLength": 50000
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "lessonId",
+              "partId",
+              "text"
+            ],
+            "description": "Saves one part of an assignment that the lesson splits into parts (lesson.assignment.parts). Saving changed text resets the self-review to false and does not change the combined assignment text or any recorded review. Blank text removes the part. Saving unchanged text records nothing.",
+            "properties": {
+              "type": {
+                "const": "assignment-part"
+              },
+              "lessonId": {
+                "type": "string"
+              },
+              "partId": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 50000
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "lessonId",
+              "selfReviewed"
+            ],
+            "description": "Sets or clears the self-review of the assignment. Setting it requires the assignment to be written: a combined text saved earlier, or every part of a lesson that splits its assignment into parts.",
+            "properties": {
+              "type": {
+                "const": "assignment-review"
+              },
+              "lessonId": {
+                "type": "string"
+              },
+              "selfReviewed": {
+                "type": "boolean"
               }
             }
           },

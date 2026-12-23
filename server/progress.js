@@ -18,9 +18,38 @@ export const emptyRecord = () => ({ tasks: [], notes: '', assignment: '', selfRe
 export const getRecord = (state, id) => state.records[id] ?? emptyRecord();
 export const isUnlocked = (lesson, state) => Boolean(getRecord(state, lesson.id).completedAt)
   || lesson.requires.every(id => Boolean(getRecord(state, id).completedAt));
-export const isReady = (lesson, record) => lesson.tasks.every(task => record.tasks.includes(task.id))
-  && isText(record.assignment) && record.selfReviewed;
+export const guidedChecks = lesson => (lesson.path ?? []).flatMap(section => section.checks);
+const answeredRight = (record, check) => record.guidedPractice?.[check.id]?.answer === check.answer;
+export const sectionDone = (section, record) => section.checks.every(check => answeredRight(record, check));
+// A task is earned by a manual tick (kept for earlier work and lessons without a guided path) or when every
+// guided section mapped to it has all its check questions answered correctly. Reading alone earns nothing.
+export function taskDone(lesson, record, task) {
+  if (record.tasks.includes(task.id)) return true;
+  const sections = (lesson.path ?? []).filter(section => section.taskId === task.id);
+  return sections.length > 0 && sections.every(section => sectionDone(section, record));
+}
+// A lesson may split its assignment into saved parts (`lesson.assignment.parts`, saved in `record.assignmentParts`).
+// The assignment counts as written when every part has text. A combined text saved before the parts existed
+// (`record.assignment`) still counts on its own, so earlier work is never lost or made to be retyped.
+export const assignmentParts = lesson => lesson.assignment.parts ?? [];
+const partWritten = (record, part) => isText(record.assignmentParts?.[part.id]?.text);
+export const assignmentWritten = (lesson, record) => isText(record.assignment)
+  || (assignmentParts(lesson).length > 0 && assignmentParts(lesson).every(part => partWritten(record, part)));
+const assignmentStarted = (lesson, record) => isText(record.assignment) || assignmentParts(lesson).some(part => partWritten(record, part));
+export const isReady = (lesson, record) => lesson.tasks.every(task => taskDone(lesson, record, task))
+  && assignmentWritten(lesson, record) && record.selfReviewed;
 export const bestScore = record => record.attempts.length ? Math.max(...record.attempts.map(attempt => attempt.score)) : null;
+
+// Progress through the guided path. "attempted" counts any saved answer; "correct" and completed sections
+// need the saved latest answer to match the curriculum key. Neither is an assessment score.
+function guidedSummary(lesson, record) {
+  const checks = guidedChecks(lesson);
+  return {
+    sections: lesson.path.length, sectionsComplete: lesson.path.filter(section => sectionDone(section, record)).length,
+    checks: checks.length, attempted: checks.filter(check => record.guidedPractice?.[check.id]).length,
+    correct: checks.filter(check => answeredRight(record, check)).length
+  };
+}
 
 function studyDate(value) {
   const date = new Date(value);
@@ -43,6 +72,35 @@ function streak(activity, now) {
     day = priorDate(day);
   }
   return count;
+}
+
+// Total local days with at least one saved action. Unlike `streak` it never resets after a gap.
+const daysStudied = activity => new Set(activity.map(item => studyDate(item.at))).size;
+
+const localDayNumber = value => {
+  const date = new Date(value);
+  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+};
+
+// Data for the welcome-back card: when the learner last did anything, the first unfinished guided step of the
+// current lesson, and, when they are coming back on a later day, one question they already answered correctly in a
+// finished step. The question rotates by local day so it is not the same one every visit; the choice is
+// deterministic within a day. Nothing here is a deadline, a debt or a score, and nothing is written.
+function resumeFor(curriculum, state, lessons, now) {
+  const lastAt = state.activity.reduce((latest, item) => item.at > latest ? item.at : latest, '');
+  if (!lastAt) return null;
+  const returning = studyDate(lastAt) !== studyDate(now);
+  const currentRow = lessons.find(row => row.unlocked && !row.completed);
+  const lesson = currentRow && curriculum.lessons.find(item => item.id === currentRow.id);
+  const index = lesson?.path ? lesson.path.findIndex(section => !sectionDone(section, getRecord(state, lesson.id))) : -1;
+  const step = index === -1 ? null : { index, number: index + 1, total: lesson.path.length, title: lesson.path[index].title };
+  const earlier = curriculum.lessons.flatMap(item => (item.path ?? [])
+    .filter(section => sectionDone(section, getRecord(state, item.id)))
+    .flatMap(section => section.checks.map(check => ({ lessonId: item.id, checkId: check.id }))));
+  return {
+    lastAt, returning, lessonId: lesson?.id ?? null, step,
+    recall: returning && earlier.length ? earlier[localDayNumber(now) % earlier.length] : null
+  };
 }
 
 export function summarize(curriculum, state, now = new Date()) {
@@ -83,7 +141,12 @@ export function summarize(curriculum, state, now = new Date()) {
     return {
       id: lesson.id, day: lesson.day, completed, unlocked, ready, attemptPass,
       demonstrated: ready && reviewed, best: bestScore(record), latest: latest?.score ?? null,
-      attemptCount: record.attempts.length, tasksDone: lesson.tasks.filter(task => record.tasks.includes(task.id)).length
+      attemptCount: record.attempts.length, tasksDone: lesson.tasks.filter(task => taskDone(lesson, record, task)).length,
+      ...(lesson.path && { guided: guidedSummary(lesson, record) }),
+      ...(assignmentParts(lesson).length && { assignment: {
+        parts: assignmentParts(lesson).length, written: assignmentParts(lesson).filter(part => partWritten(record, part)).length,
+        earlierDraft: isText(record.assignment)
+      } })
     };
   });
   const tracks = Object.fromEntries(['HLD', 'LLD'].map(track => {
@@ -97,6 +160,8 @@ export function summarize(curriculum, state, now = new Date()) {
     total: lessons.length, attemptCount,
     average: attemptCount ? Math.round(scoreTotal / attemptCount) : null,
     streak: streak(state.activity, now),
+    daysStudied: daysStudied(state.activity),
+    resume: resumeFor(curriculum, state, lessons, now),
     topics: topics.sort((a, b) => b.open.length - a.open.length || b.total - a.total),
     history: [...state.activity].sort((a, b) => b.at.localeCompare(a.at))
   };
@@ -105,7 +170,7 @@ export function summarize(curriculum, state, now = new Date()) {
 export function assessmentFor(lesson) {
   return {
     revision: lesson.revision,
-    questions: lesson.questions.map(({ id, type, prompt, options }) => ({ id, type, prompt, options })),
+    questions: lesson.questions.map(({ id, type, level, prompt, options }) => ({ id, type, level, prompt, options })),
     written: lesson.written
   };
 }
@@ -153,6 +218,15 @@ export function applyAction(curriculum, state, action, now = new Date().toISOStr
       record.tasks = action.checked ? [...record.tasks, action.taskId] : record.tasks.filter(id => id !== action.taskId);
       break;
     }
+    case 'guided-practice': {
+      const practice = guidedChecks(lesson).find(item => item.id === action.practiceId);
+      assert(practice && action.practiceId === practice.id
+        && practice.options.some(option => option.id === action.answer), 'Invalid guided practice answer.');
+      if (answeredRight(record, practice)) return; // A correct answer is kept so earned credit cannot be lost by a later guess.
+      record.guidedPractice ??= {};
+      record.guidedPractice[practice.id] = { answer: action.answer, at: now };
+      break;
+    }
     case 'notes':
       assert(validText(action.text), 'Notes are too long or invalid.');
       if (record.notes === action.text) return;
@@ -166,6 +240,23 @@ export function applyAction(curriculum, state, action, now = new Date().toISOStr
       record.assignment = action.text;
       record.selfReviewed = action.selfReviewed;
       break;
+    case 'assignment-part': {
+      const part = assignmentParts(lesson).find(item => item.id === action.partId);
+      assert(part && validText(action.text), 'Invalid assignment part.');
+      const existing = record.assignmentParts?.[part.id];
+      if (existing ? existing.text === action.text : !isText(action.text)) return;
+      record.assignmentParts ??= {};
+      if (isText(action.text)) record.assignmentParts[part.id] = { text: action.text, at: now };
+      else delete record.assignmentParts[part.id];
+      record.selfReviewed = false; // changed work needs a fresh self-review
+      break;
+    }
+    case 'assignment-review':
+      assert(typeof action.selfReviewed === 'boolean' && (!action.selfReviewed || assignmentWritten(lesson, record)),
+        'Write every part of the assignment before confirming self-review.');
+      if (record.selfReviewed === action.selfReviewed) return;
+      record.selfReviewed = action.selfReviewed;
+      break;
     case 'attempt': {
       assert(isReady(lesson, record), 'Finish the study checklist and save your self-reviewed assignment first.', 409);
       const result = grade(lesson, action, state.settings.passingScore, now);
@@ -176,7 +267,7 @@ export function applyAction(curriculum, state, action, now = new Date().toISOStr
     case 'review': {
       assert(validText(action.feedback) && isText(action.feedback) && ['demonstrated', 'revise'].includes(action.verdict), 'Enter feedback and a rubric verdict.');
       const target = action.attemptId ? record.attempts.find(attempt => attempt.id === action.attemptId && attempt.written?.length) : record;
-      assert(target && (target !== record || isText(record.assignment)), 'Save the work to review first.');
+      assert(target && (target !== record || assignmentStarted(lesson, record)), 'Save the work to review first.');
       target.review = { at: now, verdict: action.verdict, feedback: action.feedback };
       break;
     }
