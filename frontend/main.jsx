@@ -2,14 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Dashboard, Roadmap, Revision, Sources, Settings } from './views.jsx';
 import { Lesson } from './lesson.jsx';
+import { applyTheme, readTheme, saveTheme, themes } from './theme.js';
 import './style.css';
 
+applyTheme(readTheme()); // before the first render, so a saved choice does not flash the other theme
+
 const navigation = [
-  ['dashboard', '▦', 'Dashboard'],
-  ['curriculum', '▤', 'Curriculum'],
-  ['revision', '◴', 'Revision center'],
-  ['sources', '↗', 'Source library'],
-  ['settings', '⚙', 'Settings']
+  ['dashboard', 'Dashboard'],
+  ['curriculum', 'Curriculum'],
+  ['revision', 'Revision center'],
+  ['sources', 'Source library'],
+  ['settings', 'Settings']
 ];
 
 export async function request(path, options) {
@@ -34,6 +37,7 @@ function Academy() {
   const lessonDirty = useRef(false);
   const currentRoute = useRef(readRoute());
   const [loadKey, setLoadKey] = useState(0);
+  const [theme, setTheme] = useState(readTheme);
 
   useEffect(() => {
     const onHash = () => {
@@ -88,7 +92,6 @@ function Academy() {
 
   const activePage = route.page === 'lesson' ? 'curriculum' : route.page;
   const activeLesson = curriculum?.lessons.find(lesson => lesson.id === route.id);
-  const pageLabel = navigation.find(([id]) => id === activePage)?.[2] ?? 'Academy';
   const save = action => write('/progress', 'POST', { action });
   const props = { curriculum, snapshot, save, busy };
   let view = <p>{error ? 'The Academy could not load.' : 'Loading Academy…'}</p>;
@@ -106,29 +109,28 @@ function Academy() {
     view = pages[route.page] || <section className="panel"><h1>Page unavailable</h1><a href="#dashboard">Return to dashboard</a></section>;
   }
 
-  return <div className="shell">
+  return <>
     <a className="skip" href="#main-content" onClick={event => {
       event.preventDefault();
       document.getElementById('main-content').focus();
     }}>Skip to content</a>
-    <aside className="sidebar">
-      <a className="brand" href="#dashboard"><span className="brand-icon" aria-hidden="true">◈</span>
-        <span>System Design<span className="brand-sub">ACADEMY</span></span>
-      </a>
-      <nav aria-label="Main navigation">
-        {navigation.map(([id, symbol, label]) => <a key={id} href={'#' + id}
-          aria-current={activePage === id ? 'page' : undefined}><span aria-hidden="true">{symbol}</span>{label}</a>)}
-      </nav>
-      <div className="local"><span aria-hidden="true" /> Local workspace</div>
-    </aside>
-    <div className="workspace">
-      <header className="topline"><span>Academy <span aria-hidden="true">/</span> <strong>{pageLabel}</strong></span>
-        <a href="/api/backup" download className="text-link">↓ <span>Export progress</span></a>
-      </header>
-      {error && <div className="error flash" role="alert">{error} <button onClick={() => setLoadKey(n => n + 1)}>Reload saved data</button></div>}
-      <main id="main-content" tabIndex="-1">{view}</main>
-    </div>
-  </div>;
+    <header className="site-header">
+      <div className="header-inner">
+        <a className="brand" href="#dashboard"><span className="brand-icon" aria-hidden="true">◈</span><span><span className="brand-long">System Design </span>Academy</span></a>
+        <nav className="site-nav" aria-label="Main navigation">
+          {navigation.map(([id, label]) => <a key={id} href={'#' + id} aria-current={activePage === id ? 'page' : undefined}>{label}</a>)}
+        </nav>
+        <div className="header-tools">
+          <select className="theme-picker" aria-label="Theme" value={theme} onChange={event => setTheme(saveTheme(event.target.value))}>
+            {themes.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+          <a href="/api/backup" download className="text-link" aria-label="Export progress">↓ Export</a>
+        </div>
+      </div>
+    </header>
+    {error && <div className="error flash" role="alert">{error} <button onClick={() => setLoadKey(n => n + 1)}>Reload saved data</button></div>}
+    <main id="main-content" tabIndex="-1">{view}</main>
+  </>;
 }
 
 createRoot(document.getElementById('root')).render(<Academy />);

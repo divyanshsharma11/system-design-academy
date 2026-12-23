@@ -1,6 +1,6 @@
 # System Design Academy
 
-Learn system design on your computer. The first two lessons cover design fundamentals and what happens between an HTTPS request and its response. Work through the checklist, write a design, and take a quiz. Progress is saved locally in SQLite.
+Learn system design on your computer. The first two lessons cover design fundamentals and what happens between an HTTPS request and its response. Each lesson is a guided path of short steps with check questions, followed by an assignment and a quiz. Light and dark themes, autosaved drafts, and a welcome-back card help you pick up after a break. Progress is saved locally in SQLite.
 
 [![npm version](https://img.shields.io/npm/v/system-design-academy)](https://www.npmjs.com/package/system-design-academy)
 [![npm downloads](https://img.shields.io/npm/dm/system-design-academy)](https://www.npmjs.com/package/system-design-academy)
