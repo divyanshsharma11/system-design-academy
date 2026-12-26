@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
+import { QuestionLegend } from './question.jsx';
 
 export const dayLabel = day => 'Day ' + String(day).padStart(2, '0');
 export const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit'
 }).format(new Date(value));
 export const statusLabel = data => data.completed ? 'Completed' : data.unlocked ? 'Available' : 'Locked';
+// Guided lessons show reading time derived from their text plus the question count; other lessons keep their authored estimate.
+export const timingLabel = lesson => lesson.timing
+  ? 'about ' + lesson.timing.readMinutes + ' min of reading · ' + lesson.timing.questions + ' questions'
+  : lesson.minutes + ' min estimate';
 
 export function PageHeading({ title, children }) {
   return <header className="page-heading"><h1>{title}</h1>{children && <p>{children}</p>}</header>;
@@ -18,47 +23,91 @@ function LearningPath({ curriculum, summary }) {
   return <div className="path-list">{curriculum.lessons.map(lesson => {
     const data = summary.lessons.find(row => row.id === lesson.id);
     const description = <><span className="day-box">{String(lesson.day).padStart(2, '0')}</span>
-      <span className="path-copy"><strong>{lesson.title}</strong><small>{lesson.minutes} min estimate · {lesson.tracks.join(' + ')}</small></span>
-      <span className={'pill ' + (data.completed ? 'green' : data.unlocked ? 'purple' : '')}>{statusLabel(data)}</span></>;
+      <span className="path-copy"><strong>{lesson.title}</strong><small>{timingLabel(lesson)} · {lesson.tracks.join(' + ')}</small></span>
+      <span className={'pill ' + (data.completed ? 'green' : data.unlocked ? 'accent' : '')}>{statusLabel(data)}</span></>;
     return data.unlocked ? <a className="path-row" href={'#lesson/' + lesson.id} key={lesson.id}>{description}</a>
       : <div className="path-row locked" key={lesson.id}>{description}</div>;
   })}</div>;
 }
 
 const eventNames = {
-  task: 'Updated study checklist', notes: 'Saved notes', assignment: 'Saved assignment',
+  'guided-practice': 'Attempted guided practice', task: 'Updated study checklist', notes: 'Saved notes', assignment: 'Saved assignment', 'assignment-part': 'Saved an assignment part', 'assignment-review': 'Updated assignment self-review',
   attempt: 'Submitted assessment', review: 'Recorded a rubric review', complete: 'Completed lesson'
 };
+
+// One earlier question, asked again. It is not scored or saved, so it changes no progress and has no deadline.
+function RecallQuestion({ check }) {
+  const [answer, setAnswer] = useState('');
+  const [checked, setChecked] = useState('');
+  const option = check.options.find(item => item.id === checked);
+  const right = checked === check.answer;
+  return <form className="guided-check" onSubmit={event => { event.preventDefault(); if (answer) setChecked(answer); }}>
+    <fieldset className="question" disabled={right}><QuestionLegend prompt={check.prompt} />
+      {check.options.map(item => <label className="option" key={item.id}>
+        <input type="radio" name="recall-check" value={item.id} checked={answer === item.id}
+          onChange={() => { setAnswer(item.id); setChecked(''); }} />{item.label}</label>)}
+    </fieldset>
+    {!right && <button type="submit" disabled={!answer}>Check answer</button>}
+    <div role="status">
+      {right && <p className="feedback right"><strong>Correct.</strong> {check.feedback}</p>}
+      {checked && !right && <p className="feedback retry"><strong>Not quite.</strong> {option?.why ?? 'Try another option.'} You can choose again.</p>}
+    </div>
+  </form>;
+}
+
+const lastStudiedLabel = value => new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(value));
+
+export function WelcomeBack({ curriculum, resume, row }) {
+  if (!resume) return null;
+  const lesson = curriculum.lessons.find(item => item.id === resume.lessonId);
+  const recallLesson = resume.recall && curriculum.lessons.find(item => item.id === resume.recall.lessonId);
+  const recall = recallLesson?.path?.flatMap(section => section.checks).find(check => check.id === resume.recall.checkId);
+  return <section className="panel welcome-back" aria-labelledby="welcome-title">
+    <h2 id="welcome-title">{resume.returning ? 'Good to see you again' : 'Pick up where you left off'}</h2>
+    <p>{resume.returning ? 'Last time was ' + lastStudiedLabel(resume.lastAt) + '.' : 'You studied earlier today.'}{lesson && <> {resume.step
+      ? <>Next up: <strong>step {resume.step.number} of {resume.step.total}, {resume.step.title}</strong>.</>
+      : <>Next up: <strong>{dayLabel(lesson.day)}, {lesson.title}</strong>.</>}</>}</p>
+    {row?.guided && lesson && <p className="muted">{dayLabel(lesson.day)} so far: {row.guided.sectionsComplete} of {row.guided.sections} steps done · {row.guided.correct} of {row.guided.checks} questions correct.</p>}
+    <p className="muted">Your answers and notes are all here. Start whenever you like.</p>
+    {lesson && <a className="button primary" href={'#lesson/' + lesson.id}>
+      {resume.step ? 'Pick up at step ' + resume.step.number : 'Pick up with ' + dayLabel(lesson.day)} <span aria-hidden="true">→</span></a>}
+    {resume.step && <p className="muted short-session">Short on time? Even one question counts. It’s saved and adds today to your days studied.</p>}
+    {recall && <details className="recall">
+      <summary>A quick one from before (optional)</summary>
+      <p className="muted">Totally optional. It won’t be scored or change your progress.</p>
+      <RecallQuestion key={recall.id} check={recall} />
+    </details>}
+  </section>;
+}
 
 export function Dashboard({ curriculum, snapshot }) {
   const { summary } = snapshot;
   const current = curriculum.lessons.find(lesson => lesson.id === summary.current);
   const overall = Math.round(summary.completed / summary.total * 100);
   const weakCount = summary.topics.filter(topic => topic.open.length).length;
+  const resumeCard = <WelcomeBack curriculum={curriculum} resume={summary.resume} row={summary.lessons.find(item => item.id === summary.resume?.lessonId)} />;
   const stats = [
-    ['↗', 'Released curriculum', overall + '%', summary.completed + ' of ' + summary.total + ' lessons complete'],
-    ['▤', 'Available lessons completed', summary.completed + ' / ' + summary.available, (summary.total - summary.available) + ' locked'],
-    ['◎', 'Average score', summary.average === null ? '—' : summary.average + '%', summary.attemptCount + ' assessment attempts'],
-    ['◴', 'Study streak', summary.streak + (summary.streak === 1 ? ' day' : ' days'), 'Consecutive active days']
+    ['Released curriculum', overall + '%', summary.completed + ' of ' + summary.total + ' lessons complete'],
+    ['Available lessons completed', summary.completed + ' / ' + summary.available, (summary.total - summary.available) + ' locked'],
+    ['Average score', summary.average === null ? '—' : summary.average + '%', summary.attemptCount + ' assessment attempts'],
+    ['Days you’ve studied', summary.daysStudied + (summary.daysStudied === 1 ? ' day' : ' days'),
+      summary.daysStudied ? 'Total so far. Days off don’t reset it.' : 'Starts counting with your first saved answer or note.']
   ];
   return <>
     <PageHeading title="Learning dashboard">Your daily lessons, assessments and revision.</PageHeading>
-    <section className="hero">
+    {resumeCard}
+    <section className={'hero' + (summary.resume ? ' compact' : '')}>
       <div className="hero-copy">
         <p className="eyebrow">{current ? dayLabel(current.day) + ' / Current lesson' : 'Learning path'}</p>
         <h2>{current ? current.title : 'You’ve completed the available lessons'}</h2>
         <p>{current ? current.summary : 'Review your recent attempts and revisit any topics that need practice.'}</p>
-        <a className="button primary" href={current ? '#lesson/' + current.id : '#revision'}>
+        <a className={'button' + (summary.resume ? '' : ' primary')} href={current ? '#lesson/' + current.id : '#revision'}>
           {current ? 'Continue learning' : 'Open revision center'} <span aria-hidden="true">→</span>
         </a>
       </div>
-      <div className="hero-graphic" aria-hidden="true">
-        <i className="graphic-grid" /><i className="edge edge-a" /><i className="edge edge-b" /><i className="edge edge-c" />
-        <i className="node node-a">▤</i><i className="node node-b">◈</i><i className="node node-c">▱</i><i className="node node-d">⌘</i>
-      </div>
     </section>
-    <div className="stats">{stats.map(([symbol, label, value, detail]) => <section className="panel stat" key={label}>
-      <span className="stat-symbol" aria-hidden="true">{symbol}</span><p>{label}</p><strong>{value}</strong><small>{detail}</small>
+    <div className="stats">{stats.map(([label, value, detail]) => <section className="panel stat" key={label}>
+      <p>{label}</p><strong>{value}</strong><small>{detail}</small>
     </section>)}</div>
     <div className="dashboard-grid">
       <section className="panel"><div className="section-top"><h2>Learning path</h2><a href="#curriculum">Full curriculum →</a></div>
@@ -84,8 +133,9 @@ export function Dashboard({ curriculum, snapshot }) {
     </div>
     <section className="panel"><h2>Learning history</h2>
       {summary.history.length === 0 ? <p className="muted">Study activity will appear here after your first saved activity.</p> :
-        <details open><summary>{summary.history.length} saved activities</summary>
-          <ol className="activity">{summary.history.map((item, index) => <li key={item.at + index}>
+        <details><summary>{summary.history.length} saved {summary.history.length === 1 ? 'activity' : 'activities'}</summary>
+          {summary.history.length > 10 && <p className="muted">Showing the latest 10. Everything is still saved in your record and exports.</p>}
+          <ol className="activity">{summary.history.slice(0, 10).map((item, index) => <li key={item.at + index}>
             <div><strong>{eventNames[item.type]}{item.type === 'attempt' ? ' · ' + item.score + '%' : ''}</strong>
               <small>{curriculum.lessons.find(lesson => lesson.id === item.lessonId)?.title ?? item.lessonId}</small></div>
             <time dateTime={item.at}>{dateLabel(item.at)}</time>
@@ -114,9 +164,11 @@ export function Roadmap({ curriculum, snapshot }) {
   </>;
 }
 
-export function RefLinks({ ids, sources }) {
-  return <ul className="refs">{ids.map(id => <li key={id}>{sources[id] ?
-    <a href={sources[id].url} target="_blank" rel="noreferrer">{sources[id].title} ↗</a> : <span>{id}</span>}</li>)}</ul>;
+export function RefLinks({ ids, sources, label = 'Sources' }) {
+  if (!ids?.length) return null;
+  return <div className="refs"><p className="refs-label">{label}</p>
+    <ul>{ids.map(id => <li key={id}>{sources[id] ?
+      <a href={sources[id].url} target="_blank" rel="noreferrer">{sources[id].title} ↗</a> : <span>{id}</span>}</li>)}</ul></div>;
 }
 
 export function Revision({ curriculum, snapshot }) {
@@ -142,12 +194,12 @@ export function Revision({ curriculum, snapshot }) {
   </>;
 }
 
-export function ResourceCards({ ids, sources }) {
+export function ResourceCards({ ids, sources, referenceOnly = false }) {
   return <div className="resource-list">{ids.map(id => {
     const source = sources[id];
     return <article className="resource" key={id}>
       <div className="section-top"><a href={source.url} target="_blank" rel="noreferrer"><strong>{source.title}</strong> ↗</a>
-        <span className="pill">{source.required ? 'Required' : 'Optional'}</span></div>
+        <span className="pill">{referenceOnly ? 'Reference' : source.required ? 'Required' : 'Optional'}</span></div>
       <p><strong>{source.publisher}</strong> · {source.minutes} min estimate</p><p>{source.section}</p>
       <p className="muted">{source.why}</p><small>{source.status} · <time dateTime={source.verifiedOn}>{source.verifiedOn}</time></small>
     </article>;
@@ -159,7 +211,7 @@ export function Sources({ curriculum }) {
     <PageHeading title="Source library">Reading sections, study estimates and verification records for the published lessons.</PageHeading>
     {curriculum.lessons.map(lesson => <section className="panel" key={lesson.id}>
       <h2>{dayLabel(lesson.day)} · {lesson.title}</h2>
-      <ResourceCards ids={lesson.resources} sources={curriculum.sources} />
+      <ResourceCards ids={lesson.resources} sources={curriculum.sources} referenceOnly={Boolean(lesson.path?.length)} />
     </section>)}
   </>;
 }

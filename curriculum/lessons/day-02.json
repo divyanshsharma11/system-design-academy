@@ -10,7 +10,6 @@
   ],
   "title": "Client–Server Architecture and Request–Response Lifecycle",
   "summary": "Follow a request through name resolution, transport, application logic and a response you can inspect.",
-  "minutes": 105,
   "objectives": [
     "Trace a cold HTTPS request and identify stages affected by caching and reuse.",
     "Identify the HTTP roles, method, target, fields, content and response status.",
@@ -21,7 +20,7 @@
     {
       "id": "resolve",
       "label": "Client, DNS and connection",
-      "description": "Draw the cold request path and mark stages that reuse can skip.",
+      "description": "Identify client and server roles, the order of a cold request, and which stages reuse can skip.",
       "topics": [
         "roles",
         "connection"
@@ -30,7 +29,7 @@
     {
       "id": "messages",
       "label": "Messages and server processing",
-      "description": "Trace success, missing resource and unexpected failure.",
+      "description": "Choose the status for success, a missing resource and an unexpected failure, and tell static from dynamic responses.",
       "topics": [
         "messages",
         "processing"
@@ -39,7 +38,7 @@
     {
       "id": "state",
       "label": "State and failure boundaries",
-      "description": "Trace a lost response and a request routed to another instance.",
+      "description": "Identify what a lost response and a request routed to another instance mean.",
       "topics": [
         "state"
       ]
@@ -53,13 +52,18 @@
     "http",
     "quic",
     "session",
-    "devtools"
+    "devtools",
+    "owasp-input",
+    "owasp-authz",
+    "http-caching",
+    "devtools-reference"
   ],
   "concepts": [
     {
       "id": "roles",
       "title": "Client, server and intermediaries",
       "definition": "The client initiates an HTTP request and the server provides a response. The roles are relative to an interaction.",
+      "terms": ["client","server"],
       "mechanism": "A client sends a request directly or through intermediaries. An intermediary can forward a request or answer from information it already has.",
       "example": "The appointment backend serves the browser and can act as a client while calling another service.",
       "tradeoffs": "A contract lets implementations change independently. A remote call adds latency and a failure boundary.",
@@ -75,12 +79,13 @@
       "id": "connection",
       "title": "DNS, transport and TLS",
       "definition": "DNS retrieves name records. Transport carries data. TLS establishes cryptographic protection and normally authenticates the HTTPS server.",
+      "terms": ["DNS","Transport","TLS"],
       "mechanism": "For a cold HTTPS connection using HTTP/1.1 or HTTP/2 over TCP, resolve the host, open TCP, negotiate TLS and exchange HTTP messages. DNS can reuse an unexpired cached answer and a client can reuse an eligible connection.",
       "example": "A first visit to appointments.example may incur lookup and handshake costs. Later requests may reuse setup.",
       "tradeoffs": "Caching avoids network exchanges and can delay noticing DNS changes. TLS protects the endpoint-to-endpoint connection, which may end at an intermediary.",
       "use": "Use the cold sequence to locate DNS, connection and handshake failures.",
       "avoid": "Avoid applying the TCP sequence to HTTP/3, which uses QUIC.",
-      "misconception": "DNS does not encrypt traffic. A certificate failure can prevent any HTTP status from reaching the browser.",
+      "misconception": "Looking up the name with DNS does not protect the request; that is the job of TLS. A certificate failure can prevent any HTTP status from reaching the browser.",
       "refs": [
         "dns",
         "tls",
@@ -92,6 +97,7 @@
       "id": "messages",
       "title": "HTTP request and response semantics",
       "definition": "A request provides method, target, fields and possibly content. A response provides a status, fields and possibly content.",
+      "terms": ["request","response"],
       "mechanism": "The server interprets the method and target then sends the selected outcome. HTTP versions encode the exchanged information differently.",
       "example": "GET /appointments/42 can produce 200 with JSON, 404 when absent or 500 for unexpected processing failure.",
       "tradeoffs": "Status semantics help clients respond to outcomes. A status alone rarely identifies which dependency caused a problem.",
@@ -107,6 +113,7 @@
       "id": "processing",
       "title": "Static assets and dynamic handling",
       "definition": "A static asset can be served from stored bytes. Dynamic content is generated using request inputs or other state.",
+      "terms": ["static asset","Dynamic content"],
       "mechanism": "A server routes the request. A dynamic handler can validate input, enforce authorization, look up data and serialize a result.",
       "example": "A CSS file can be served as stored. An appointment handler uses the record to generate JSON.",
       "tradeoffs": "Fixed files are simple to distribute. Dynamic responses can enforce current rules and personalize content at the cost of extra processing.",
@@ -330,6 +337,1097 @@
         "Orders the scoped path",
         "Distinguishes network and application outcomes",
         "Recognizes write uncertainty"
+      ]
+    }
+  ],
+  "path": [
+    {
+      "id": "who-is-who",
+      "level": "foundations",
+      "title": "Client, server and intermediaries",
+      "goal": "Name who starts an exchange and who answers it, even when a request passes through more than one hop.",
+      "taskId": "resolve",
+      "refs": [
+        "http",
+        "mdn"
+      ],
+      "blocks": [
+        {
+          "heading": "Before you read",
+          "text": "Your backend spends all day answering requests. So is it always 'the server'?"
+        },
+        {
+          "heading": "In plain words",
+          "text": "In HTTP, the client starts a request and the server sends a response. These are roles in one exchange, not kinds of machine. Your browser is a client when it asks the appointment backend for data. The backend is a server to the browser, and it becomes a client when it calls another service for something it needs. An intermediary sits between a client and a server and relays their messages.",
+          "terms": [
+            "client",
+            "server",
+            "intermediary"
+          ]
+        },
+        {
+          "heading": "Worked example: one request, two exchanges",
+          "kind": "example",
+          "list": [
+            "Exchange 1: the browser sends GET /appointments/42 to the appointment backend. The browser is the client and the backend is the server.",
+            "Exchange 2: to build its answer, the backend asks an availability service for the open slots. Now the backend is the client and the availability service is the server.",
+            "Notice that one process holds both roles at once, towards different peers, because a role belongs to an exchange and not to a process."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "text": "A server role does not mean one machine, and it does not mean the client talks to the origin server directly. A proxy or gateway in between can sit in the path, so label each arrow by who starts that exchange."
+        }
+      ],
+      "checks": [
+        {
+          "id": "who-starts",
+          "prompt": "In one HTTP exchange, which side starts the request?",
+          "options": [
+            {
+              "id": "the-server",
+              "label": "The server",
+              "why": "The server answers a request. It does not start the exchange."
+            },
+            {
+              "id": "the-client",
+              "label": "The client"
+            },
+            {
+              "id": "whichever-machine-has-the-faster",
+              "label": "Whichever machine has the faster connection",
+              "why": "Roles come from the direction of the exchange, not from how fast a machine or its connection is."
+            }
+          ],
+          "answer": "the-client",
+          "feedback": "The client starts the request and the server sends the response. A role belongs to one exchange.",
+          "level": "straightforward"
+        },
+        {
+          "id": "backend-as-client",
+          "prompt": "The appointment backend answers the browser, then calls a payment service to take a deposit. In its call to the payment service, what is the backend?",
+          "options": [
+            {
+              "id": "a-client-because-it-starts",
+              "label": "A client, because it starts that exchange"
+            },
+            {
+              "id": "a-server-because-it-already",
+              "label": "A server, because it already answered the browser",
+              "why": "Roles belong to one exchange. In the call to the payment service the backend starts the request, so it is the client there."
+            },
+            {
+              "id": "an-intermediary-because-it-sits",
+              "label": "An intermediary, because it sits between the browser and the payment service",
+              "why": "An intermediary relays messages between a client and a server. Here the backend makes its own request to get something it needs."
+            }
+          ],
+          "answer": "a-client-because-it-starts",
+          "feedback": "In the second exchange the backend starts the request, so it is the client. The same process was the server in the first exchange.",
+          "level": "straightforward"
+        },
+        {
+          "id": "intermediary-answers",
+          "prompt": "A caching proxy between the browser and the backend answers one request from a stored response. What follows from that?",
+          "options": [
+            {
+              "id": "the-browser-was-acting-as",
+              "label": "The browser was acting as a server for that exchange.",
+              "why": "The browser still started the request, so it was the client. The proxy answered it."
+            },
+            {
+              "id": "the-response-cannot-count-as",
+              "label": "The response cannot count as HTTP, because only the origin server can send HTTP responses.",
+              "why": "Intermediaries take part in HTTP exchanges, and some, such as caching proxies, send responses themselves."
+            },
+            {
+              "id": "the-backend-may-never-have",
+              "label": "The backend may never have seen that request."
+            }
+          ],
+          "answer": "the-backend-may-never-have",
+          "feedback": "Some intermediaries keep stored responses, so they can answer without contacting the origin server. The client still started the exchange.",
+          "level": "intermediate"
+        },
+        {
+          "id": "one-label-for-two-roles",
+          "prompt": "A diagram labels one service 'the server'. That service answers requests from the web app and also sends its own requests to a billing service. What is wrong with the single label?",
+          "options": [
+            {
+              "id": "nothing-is-wrong-a-service",
+              "label": "Nothing is wrong: a service keeps one role for as long as it runs, whatever it talks to.",
+              "why": "Roles are relative to an interaction, so one process can be a server in one exchange and a client in another."
+            },
+            {
+              "id": "it-is-the-server-towards",
+              "label": "It is the server towards the web app and the client towards billing, so label each arrow by who starts it."
+            },
+            {
+              "id": "it-should-be-labelled-intermediary",
+              "label": "It should be labelled 'intermediary', because it sits between two other services in the call chain.",
+              "why": "It builds its own answers and makes its own requests. Sitting in the middle of a call chain does not make it an intermediary that relays messages."
+            }
+          ],
+          "answer": "it-is-the-server-towards",
+          "feedback": "The service answers the web app as a server and calls billing as a client. Label each arrow by who starts that exchange.",
+          "level": "tricky"
+        }
+      ]
+    },
+    {
+      "id": "cold-request",
+      "level": "foundations",
+      "title": "From a name to a connection",
+      "goal": "Put DNS, the transport connection and TLS in order, and say what each does for a cold HTTPS request.",
+      "taskId": "resolve",
+      "refs": [
+        "dns",
+        "tls",
+        "mdn"
+      ],
+      "blocks": [
+        {
+          "heading": "Before you read",
+          "text": "Your browser has never talked to this clinic. What has to happen before it can even ask for appointment 42?"
+        },
+        {
+          "heading": "In plain words",
+          "text": "Before a browser can send GET /appointments/42 to appointments.example it needs three things. DNS turns the host name into an IP address. Transport, here TCP, opens a connection that carries bytes to that address. TLS then negotiates keys and normally authenticates the HTTPS server, so the HTTP messages that follow are protected.",
+          "terms": [
+            "DNS",
+            "Transport",
+            "TLS"
+          ]
+        },
+        {
+          "heading": "The cold sequence",
+          "text": "For HTTP/1.1 or HTTP/2 over TCP, a first request to a new host usually goes in this order:",
+          "list": [
+            "The browser asks DNS for the IP address of appointments.example.",
+            "It opens a TCP connection to that address.",
+            "It negotiates TLS over that connection and normally authenticates the server.",
+            "It sends the HTTP request and reads the response."
+          ],
+          "ordered": true
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "text": "HTTP/3 does not use TCP: it runs over QUIC, so this exact sequence describes the TCP-based case only. Looking up the name with DNS does not protect the request; that is the job of TLS. A certificate failure can stop the request before any HTTP status exists."
+        }
+      ],
+      "checks": [
+        {
+          "id": "dns-job",
+          "prompt": "Which step turns appointments.example into an IP address?",
+          "options": [
+            {
+              "id": "dns-lookup",
+              "label": "DNS lookup"
+            },
+            {
+              "id": "tls-negotiation",
+              "label": "TLS negotiation",
+              "why": "TLS protects and authenticates the connection. It does not look up addresses."
+            },
+            {
+              "id": "the-http-request",
+              "label": "The HTTP request",
+              "why": "The HTTP request is sent after the connection exists, so the address is already known by then."
+            }
+          ],
+          "answer": "dns-lookup",
+          "feedback": "DNS retrieves the records that give the address. TLS and HTTP both come later.",
+          "level": "straightforward"
+        },
+        {
+          "id": "tls-job",
+          "prompt": "What does TLS do for the request?",
+          "options": [
+            {
+              "id": "it-finds-the-ip-address",
+              "label": "It finds the IP address for the host name before anything is sent.",
+              "why": "That is DNS. TLS works on a connection that already exists."
+            },
+            {
+              "id": "it-decides-which-http-status",
+              "label": "It decides which HTTP status the server will return for the request.",
+              "why": "The server chooses the status when it handles the request, after TLS has protected the connection."
+            },
+            {
+              "id": "it-protects-the-data-on",
+              "label": "It protects the data on the connection and normally authenticates the server."
+            }
+          ],
+          "answer": "it-protects-the-data-on",
+          "feedback": "TLS negotiates keys and normally authenticates the HTTPS server, so the messages that follow are protected.",
+          "level": "straightforward"
+        },
+        {
+          "id": "cold-order",
+          "prompt": "In which order does a cold TCP-based HTTPS request use these steps?",
+          "options": [
+            {
+              "id": "tcp-connection-dns-lookup-http",
+              "label": "TCP connection, DNS lookup, HTTP request, TLS negotiation",
+              "why": "The browser needs the address from DNS before it can open a connection, and TLS comes before the HTTP request so the request travels protected."
+            },
+            {
+              "id": "dns-lookup-tcp-connection-tls",
+              "label": "DNS lookup, TCP connection, TLS negotiation, HTTP request"
+            },
+            {
+              "id": "tls-negotiation-dns-lookup-tcp",
+              "label": "TLS negotiation, DNS lookup, TCP connection, HTTP request",
+              "why": "TLS runs over a connection, so a connection must be opened first. TLS cannot come before TCP here."
+            }
+          ],
+          "answer": "dns-lookup-tcp-connection-tls",
+          "feedback": "Name, then connection, then protection, then the request: DNS, TCP, TLS, HTTP.",
+          "level": "intermediate"
+        },
+        {
+          "id": "certificate-error",
+          "prompt": "A browser shows a certificate error and never displays the page, although the site is up. Which statement fits best?",
+          "options": [
+            {
+              "id": "the-server-returned-http-500",
+              "label": "The server returned HTTP 500 because its page code crashed.",
+              "why": "A 500 is an HTTP response. With a certificate failure the HTTP exchange never got that far."
+            },
+            {
+              "id": "dns-could-not-find-an",
+              "label": "DNS could not find an address, so no connection was opened.",
+              "why": "The certificate is checked after the address was found and a connection opened, so DNS had already worked."
+            },
+            {
+              "id": "it-failed-during-tls-setup",
+              "label": "It failed during TLS setup, so no HTTP status reached the browser."
+            }
+          ],
+          "answer": "it-failed-during-tls-setup",
+          "feedback": "A certificate failure happens during TLS setup, before any HTTP message, so there is no status to show.",
+          "level": "tricky"
+        }
+      ]
+    },
+    {
+      "id": "reuse",
+      "level": "foundations",
+      "title": "What a repeat request can skip",
+      "goal": "Say which setup stages a later request can skip, and why skipping is never guaranteed.",
+      "taskId": "resolve",
+      "refs": [
+        "dns",
+        "mdn"
+      ],
+      "blocks": [
+        {
+          "heading": "Before you read",
+          "text": "You open appointment 42, then open it again a few seconds later. What might the browser not need to do twice?"
+        },
+        {
+          "heading": "In plain words",
+          "text": "Setup costs time, so resolvers and clients reuse what they already have. A DNS answer that has not expired can be reused, so the lookup is skipped. A connection that is still open and eligible can carry the next request, so the TCP and TLS setup are skipped. Reuse shortens the setup. It does not answer the request for you."
+        },
+        {
+          "heading": "Worked example: one host, three requests",
+          "kind": "example",
+          "list": [
+            "First request: DNS lookup, TCP connection, TLS negotiation, then the HTTP request.",
+            "Next request, soon after: the connection is open and the DNS answer has not expired, so only the HTTP request is sent.",
+            "Request after a long pause: the connection may have closed and the DNS answer may have expired, so some or all of the setup runs again.",
+            "Cost of reuse: a cached DNS answer can delay noticing that a host moved to a new address."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "text": "Reuse is allowed, not guaranteed. An expired DNS answer is looked up again, and a closed or ineligible connection is replaced by a new one."
+        }
+      ],
+      "checks": [
+        {
+          "id": "skip-setup",
+          "prompt": "A later request reuses an eligible open connection. Which stages can it skip?",
+          "options": [
+            {
+              "id": "the-http-request-and-the",
+              "label": "The HTTP request and the server's work",
+              "why": "Reusing a connection removes setup work. The request is still sent and the server still handles it."
+            },
+            {
+              "id": "only-the-tls-negotiation-but",
+              "label": "Only the TLS negotiation, but never the TCP connection",
+              "why": "An open connection already has both: the TCP connection and the TLS protection on it are reused together."
+            },
+            {
+              "id": "the-new-tcp-connection-and",
+              "label": "The new TCP connection and TLS negotiation"
+            }
+          ],
+          "answer": "the-new-tcp-connection-and",
+          "feedback": "An eligible open connection carries the next request, so the TCP and TLS setup are skipped. The request itself still happens.",
+          "level": "straightforward"
+        },
+        {
+          "id": "dns-reuse",
+          "prompt": "A DNS answer can be reused until it expires. What does reusing it save?",
+          "options": [
+            {
+              "id": "the-tcp-connection-to-the",
+              "label": "The TCP connection to the server itself",
+              "why": "DNS gives an address. A connection still has to be opened or reused separately."
+            },
+            {
+              "id": "a-fresh-lookup-while-the",
+              "label": "A fresh lookup while the answer is unexpired"
+            },
+            {
+              "id": "the-server-s-own-work",
+              "label": "The server's own work on the request itself",
+              "why": "DNS reuse affects only the name lookup, not what the server does with the request."
+            }
+          ],
+          "answer": "a-fresh-lookup-while-the",
+          "feedback": "A cached answer that has not expired avoids a new lookup exchange.",
+          "level": "straightforward"
+        },
+        {
+          "id": "cold-again",
+          "prompt": "Which request most likely runs the full cold sequence again?",
+          "options": [
+            {
+              "id": "the-first-request-after-a",
+              "label": "The first request after a long pause, when the connection has closed and the DNS answer has expired"
+            },
+            {
+              "id": "a-second-request-sent-straight",
+              "label": "A second request sent straight after the first, over the same open connection to the same host",
+              "why": "The connection is still open and the DNS answer unexpired, so both stages are reused."
+            },
+            {
+              "id": "a-request-for-a-different",
+              "label": "A request for a different path on the same host, sent while the connection is still open",
+              "why": "The path does not matter for setup. The open connection is eligible, so it can be reused."
+            }
+          ],
+          "answer": "the-first-request-after-a",
+          "feedback": "Setup runs again when the DNS answer has expired and the connection has closed.",
+          "level": "intermediate"
+        },
+        {
+          "id": "moved-host",
+          "prompt": "A host moves to a new IP address. Clients with no open connection still try the old address for a while. Which reuse explains this best?",
+          "options": [
+            {
+              "id": "they-are-reusing-a-cached",
+              "label": "They are reusing a cached DNS answer that has not expired yet."
+            },
+            {
+              "id": "tls-keeps-the-old-address",
+              "label": "TLS keeps the old address inside its negotiated keys.",
+              "why": "TLS does not store addresses. It protects a connection that already exists."
+            },
+            {
+              "id": "the-server-is-returning-a",
+              "label": "The server is returning a 404 for the new address.",
+              "why": "A 404 is an HTTP response from a server the client already reached. These clients are sent to the wrong address before any HTTP exchange."
+            }
+          ],
+          "answer": "they-are-reusing-a-cached",
+          "feedback": "A cached DNS answer can delay noticing that a host moved, until the answer expires.",
+          "level": "tricky"
+        }
+      ]
+    },
+    {
+      "id": "messages",
+      "level": "applying",
+      "title": "What is in a request and a response",
+      "goal": "Name the parts of an HTTP request and response, and match each outcome of one request to its status.",
+      "taskId": "messages",
+      "refs": [
+        "http",
+        "mdn"
+      ],
+      "blocks": [
+        {
+          "heading": "Before you read",
+          "text": "Appointment 42 doesn't exist. Or it does, and your code crashes while reading it. Would you answer both the same way?"
+        },
+        {
+          "heading": "In plain words",
+          "text": "A request provides a method, a target, fields and possibly content. A response provides a status, fields and possibly content. Each part has a job:",
+          "list": [
+            "Method: what the client asks the server to do, for example GET to read.",
+            "Target: which resource the request is about, for example /appointments/42.",
+            "Fields: extra information about the message, such as the type of the content.",
+            "Content: the data a message carries, for example JSON in a response.",
+            "Status: a code that summarises the outcome of the request."
+          ],
+          "labels": true,
+          "terms": [
+            "request",
+            "response"
+          ]
+        },
+        {
+          "heading": "Worked example: one request, three outcomes",
+          "kind": "example",
+          "list": [
+            "Request: GET /appointments/42, so the method is GET and the target is /appointments/42.",
+            "Found: the response has status 200 and JSON content describing appointment 42.",
+            "Absent: there is no appointment 42, so the response has status 404.",
+            "Unexpected failure: the handler hits an error it did not expect, so the response has status 500."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "text": "A status alone rarely says which dependency caused a problem. And a network timeout is not an HTTP 500: if no response arrives, there is no status to read."
+        }
+      ],
+      "checks": [
+        {
+          "id": "target-part",
+          "prompt": "Which part of a request says which resource it is about?",
+          "options": [
+            {
+              "id": "the-status",
+              "label": "The status",
+              "why": "A status belongs to a response. It reports the outcome and does not name a resource."
+            },
+            {
+              "id": "the-target",
+              "label": "The target"
+            },
+            {
+              "id": "the-content",
+              "label": "The content",
+              "why": "Content is the data a message carries, such as a JSON body. The target names the resource."
+            }
+          ],
+          "answer": "the-target",
+          "feedback": "The target names the resource, for example /appointments/42.",
+          "level": "straightforward"
+        },
+        {
+          "id": "status-part",
+          "prompt": "Which part of a response summarises the outcome, such as found or not found?",
+          "options": [
+            {
+              "id": "the-method",
+              "label": "The method",
+              "why": "The method is in the request and says what the client asks for."
+            },
+            {
+              "id": "the-target",
+              "label": "The target",
+              "why": "The target is in the request. It names the resource, not the outcome."
+            },
+            {
+              "id": "the-status",
+              "label": "The status"
+            }
+          ],
+          "answer": "the-status",
+          "feedback": "The status summarises the outcome. The method and target belong to the request.",
+          "level": "straightforward"
+        },
+        {
+          "id": "failure-status",
+          "prompt": "The handler for GET /appointments/42 throws an unexpected error while reading the record. Which status fits?",
+          "options": [
+            {
+              "id": "500",
+              "label": "500"
+            },
+            {
+              "id": "404",
+              "label": "404",
+              "why": "A 404 says the server did not find a current representation. The record may exist; the failure was in handling the request."
+            },
+            {
+              "id": "200",
+              "label": "200",
+              "why": "A 200 reports that the request succeeded, which is not what happened."
+            }
+          ],
+          "answer": "500",
+          "feedback": "A 500 means the server hit an unexpected condition that stopped it fulfilling the request.",
+          "level": "intermediate"
+        },
+        {
+          "id": "timeout-not-500",
+          "prompt": "A browser reports that GET /appointments/42 timed out. A teammate says the server returned 500. What is the best reply?",
+          "options": [
+            {
+              "id": "agree-any-request-that-fails",
+              "label": "Agree: any request that fails to load must have been answered with a 500.",
+              "why": "A 500 is a response the server sent. A request that fails to load may have produced no response at all."
+            },
+            {
+              "id": "no-response-arrived-in-time",
+              "label": "No response arrived in time, so there may be no status to read."
+            },
+            {
+              "id": "agree-but-call-it-a",
+              "label": "Agree, but call it a 404 because the data did not load in time.",
+              "why": "A 404 is also a response that arrived. A timeout is the lack of any response."
+            }
+          ],
+          "answer": "no-response-arrived-in-time",
+          "feedback": "A status exists only when a response arrives. A timeout is the absence of one.",
+          "level": "tricky"
+        }
+      ]
+    },
+    {
+      "id": "processing",
+      "level": "applying",
+      "title": "Stored files and generated answers",
+      "goal": "Tell a stored response from a generated one, and say what a dynamic handler does before it answers.",
+      "taskId": "messages",
+      "refs": [
+        "web",
+        "mdn",
+        "owasp-input",
+        "owasp-authz",
+        "http-caching"
+      ],
+      "blocks": [
+        {
+          "heading": "Before you read",
+          "text": "Two GET requests arrive: one for the page's stylesheet, one for appointment 42. Which makes your server do real work, and what work?"
+        },
+        {
+          "heading": "In plain words",
+          "text": "A static asset can be served from stored bytes: the server finds a file and sends it. Dynamic content is generated for the request, using its inputs or other state such as a database record. A CSS file is usually static. GET /appointments/42 is dynamic: the answer depends on which appointment was asked for and on its current data.",
+          "terms": [
+            "static asset",
+            "Dynamic content"
+          ]
+        },
+        {
+          "heading": "What a dynamic handler can do",
+          "text": "A server routes the request to a handler. A dynamic handler can then:",
+          "list": [
+            "Validate the input.",
+            "Enforce authorization.",
+            "Look up the data.",
+            "Serialize the result and choose the status."
+          ]
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "text": "'Dynamic' does not mean 'never cached'. A dynamic response can be cached when its policy, cache keys, freshness and privacy allow it."
+        }
+      ],
+      "checks": [
+        {
+          "id": "static-example",
+          "prompt": "Which response is best served as a static asset?",
+          "options": [
+            {
+              "id": "a-logo-image-that-is",
+              "label": "A logo image that is the same for every visitor"
+            },
+            {
+              "id": "the-list-of-open-slots",
+              "label": "The list of open slots for tomorrow",
+              "why": "It depends on current booking data, so the server has to generate it for each request."
+            },
+            {
+              "id": "the-confirmation-page-for-one",
+              "label": "The confirmation page for one patient's booking",
+              "why": "It is built from that patient's record, so it is generated rather than stored."
+            }
+          ],
+          "answer": "a-logo-image-that-is",
+          "feedback": "A file that is the same for everyone can be served from stored bytes.",
+          "level": "straightforward"
+        },
+        {
+          "id": "why-dynamic",
+          "prompt": "What makes the answer to GET /appointments/42 dynamic?",
+          "options": [
+            {
+              "id": "it-is-sent-using-the",
+              "label": "It is sent using the GET method rather than another method",
+              "why": "The method does not decide this: a GET can also fetch a stored file."
+            },
+            {
+              "id": "the-server-builds-it-from",
+              "label": "The server builds it from the request and the stored record"
+            },
+            {
+              "id": "it-travels-over-https-instead",
+              "label": "It travels over HTTPS instead of plain HTTP",
+              "why": "HTTPS protects the connection. Static files can be sent over HTTPS too."
+            }
+          ],
+          "answer": "the-server-builds-it-from",
+          "feedback": "Dynamic content is generated using the request and other state, here the appointment record.",
+          "level": "straightforward"
+        },
+        {
+          "id": "reject-bad-id",
+          "prompt": "A handler gets GET /appointments/abc, where the ID should be a number. Which step should reject it?",
+          "options": [
+            {
+              "id": "authorization-which-decides-who-may",
+              "label": "Authorization, which decides who may ask",
+              "why": "Authorization checks whether this caller is allowed. Whether the ID is well formed is an input question."
+            },
+            {
+              "id": "serialization-after-the-lookup",
+              "label": "Serialization, after the lookup",
+              "why": "Serialization formats a result. A malformed ID should be rejected before it reaches the data store."
+            },
+            {
+              "id": "input-validation-before-any-lookup",
+              "label": "Input validation, before any lookup"
+            }
+          ],
+          "answer": "input-validation-before-any-lookup",
+          "feedback": "Validation checks that the input is well formed, so a malformed ID is rejected before it reaches the data store.",
+          "level": "intermediate"
+        },
+        {
+          "id": "cache-dynamic",
+          "prompt": "A team wants to cache the answer to GET /appointments/42 and share it with every visitor. Which question matters most?",
+          "options": [
+            {
+              "id": "none-because-dynamic-responses-can",
+              "label": "None, because dynamic responses can never be cached.",
+              "why": "They can be cached when policy, cache keys, freshness and privacy allow it."
+            },
+            {
+              "id": "none-because-any-json-response",
+              "label": "None, because any JSON response is safe to share with everyone.",
+              "why": "The format does not decide this. The answer may be private to one patient or stale for another visitor."
+            },
+            {
+              "id": "whether-freshness-and-privacy-allow",
+              "label": "Whether freshness and privacy allow the answer to be kept and shared"
+            }
+          ],
+          "answer": "whether-freshness-and-privacy-allow",
+          "feedback": "Dynamic responses can be cached only when policy, cache keys, freshness and privacy allow it.",
+          "level": "tricky"
+        }
+      ]
+    },
+    {
+      "id": "state",
+      "level": "advanced",
+      "title": "HTTP is stateless; applications are not",
+      "goal": "Separate what HTTP says about each request from the session state an application keeps.",
+      "taskId": "state",
+      "refs": [
+        "session",
+        "mdn",
+        "http"
+      ],
+      "blocks": [
+        {
+          "heading": "Before you read",
+          "text": "HTTP treats each request on its own. So how does the clinic still know you on your next click?"
+        },
+        {
+          "heading": "In plain words",
+          "text": "HTTP request semantics are independent of prior messages on the same connection. That does not stop an application from keeping state. A request can carry a session identifier, and the application can look the session up in storage that every instance can reach. Business state, such as a booking, lives in the application's data store, not in the connection."
+        },
+        {
+          "heading": "Worked example: two instances of the booking service",
+          "kind": "example",
+          "list": [
+            "Process-local session: instance A keeps session 7 in its own memory. A request for session 7 that is routed to instance B finds no session, so the patient is asked to sign in again.",
+            "Shared session storage: both instances look up session 7 in a store they share, so either can handle the request.",
+            "Cost of sharing: the store is a dependency that must be reachable, and sessions in it need clear expiry rules."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "text": "Do not confuse a connection with a session. The session identifier travels in requests, so the connection can close and reopen without ending the session. The twelve-factor method also advises against 'sticky sessions': keeping session data in one process's memory and expecting later requests to be routed to that same process."
+        }
+      ],
+      "checks": [
+        {
+          "id": "stateless-meaning",
+          "prompt": "Which statement about HTTP and sessions is true?",
+          "options": [
+            {
+              "id": "http-forbids-an-application-from",
+              "label": "HTTP forbids an application from remembering anything between requests.",
+              "why": "HTTP's request semantics do not depend on earlier messages on the connection, but the application can still keep session and business state."
+            },
+            {
+              "id": "a-session-lasts-only-as",
+              "label": "A session lasts only as long as one TCP connection stays open.",
+              "why": "The session is kept by the application and named in each request, so it does not depend on connection history."
+            },
+            {
+              "id": "an-application-can-keep-a",
+              "label": "An application can keep a session by sending a session identifier with each request."
+            }
+          ],
+          "answer": "an-application-can-keep-a",
+          "feedback": "HTTP requests carry no memory of earlier ones, but an application can keep sessions and name them in each request.",
+          "level": "straightforward"
+        },
+        {
+          "id": "lost-session",
+          "prompt": "Instance A keeps session 7 in its own memory. A request for session 7 is routed to instance B. What happens?",
+          "options": [
+            {
+              "id": "b-has-no-record-of",
+              "label": "B has no record of session 7, so the session appears lost."
+            },
+            {
+              "id": "b-can-read-a-s",
+              "label": "B can read A's memory, so nothing changes for the patient.",
+              "why": "Each process has its own memory. B cannot read what A holds."
+            },
+            {
+              "id": "the-http-connection-carries-the",
+              "label": "The HTTP connection carries the session data to B.",
+              "why": "Connection history does not carry application session data from one instance to another."
+            }
+          ],
+          "answer": "b-has-no-record-of",
+          "feedback": "A process-local session exists only in the instance that created it.",
+          "level": "intermediate"
+        },
+        {
+          "id": "shared-store",
+          "prompt": "How does shared session storage fix that?",
+          "options": [
+            {
+              "id": "it-sends-every-request-for",
+              "label": "It sends every request for a session to one fixed instance.",
+              "why": "That is routing affinity, a different approach. Shared storage lets any instance answer."
+            },
+            {
+              "id": "every-instance-finds-the-session",
+              "label": "Every instance finds the session in the same store, so any can answer."
+            },
+            {
+              "id": "it-removes-the-need-to",
+              "label": "It removes the need to send a session identifier with a request.",
+              "why": "The identifier is still how a request names its session. Only where the data lives changes."
+            }
+          ],
+          "answer": "every-instance-finds-the-session",
+          "feedback": "With a shared store, any instance can resolve the session identifier, so routing no longer matters.",
+          "level": "intermediate"
+        },
+        {
+          "id": "now-stateless",
+          "prompt": "A team moves its sessions into shared storage and says the service is now fully stateless. What is the best correction?",
+          "options": [
+            {
+              "id": "the-instances-hold-no-session",
+              "label": "The instances hold no session data, but the shared store is state the service now depends on."
+            },
+            {
+              "id": "nothing-is-wrong-shared-storage",
+              "label": "Nothing is wrong: shared storage removes all state from the system.",
+              "why": "The state still exists. It moved to a store that must stay reachable and expire sessions correctly."
+            },
+            {
+              "id": "the-sessions-are-still-process",
+              "label": "The sessions are still process-local, because the identifier is in each request.",
+              "why": "The identifier travels in the request, but the session data itself is looked up in the shared store."
+            }
+          ],
+          "answer": "the-instances-hold-no-session",
+          "feedback": "The instances became stateless about sessions, but the state now lives in a store the service depends on.",
+          "level": "tricky"
+        }
+      ]
+    },
+    {
+      "id": "timeout",
+      "level": "advanced",
+      "title": "When the response is lost",
+      "goal": "Explain what a timeout tells you about a write, and when sending it again is safe.",
+      "taskId": "state",
+      "refs": [
+        "http",
+        "session"
+      ],
+      "blocks": [
+        {
+          "heading": "Before you read",
+          "text": "You tap Book. The app says 'timed out'. Are you booked? And is it safe to tap again?"
+        },
+        {
+          "heading": "In plain words",
+          "text": "A timeout means the client stopped waiting. It does not say what the server did. The request may never have arrived, the handler may have failed, or the booking may have committed and the response may have been lost on the way back. For a booking, the outcome is unknown. A request is idempotent when the intended effect of sending it several times is the same as sending it once.",
+          "terms": [
+            "timeout",
+            "idempotent"
+          ]
+        },
+        {
+          "heading": "Worked example: a booking POST times out",
+          "kind": "example",
+          "list": [
+            "What the client knows: it sent POST /bookings and no response arrived before its deadline.",
+            "What it does not know: whether the booking committed.",
+            "Possible causes: the request was lost, the handler failed before committing, or the booking committed and the response was lost.",
+            "Safe next step: check whether the booking exists, or retry only if the contract lets the server recognise a repeat."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "Watch out",
+          "kind": "watch",
+          "text": "A timeout is not an HTTP 500 and not proof that the booking failed. PUT, DELETE and safe methods such as GET are defined as idempotent, and POST is not defined as idempotent. Do not retry a non-idempotent write automatically unless you have some means to know that repeating it is safe."
+        }
+      ],
+      "checks": [
+        {
+          "id": "timeout-meaning",
+          "prompt": "What does a timeout tell the client?",
+          "options": [
+            {
+              "id": "that-the-server-rejected-the",
+              "label": "That the server rejected the request",
+              "why": "A rejection arrives as a response with a status. A timeout means no response arrived."
+            },
+            {
+              "id": "that-no-response-arrived-before",
+              "label": "That no response arrived before its deadline"
+            },
+            {
+              "id": "that-the-server-ran-out",
+              "label": "That the server ran out of memory",
+              "why": "A timeout does not identify any cause on the server. It only shows nothing came back in time."
+            }
+          ],
+          "answer": "that-no-response-arrived-before",
+          "feedback": "A timeout is the absence of a response. It does not say what the server did.",
+          "level": "straightforward"
+        },
+        {
+          "id": "lost-response",
+          "prompt": "In which situation can a booking exist although the browser timed out?",
+          "options": [
+            {
+              "id": "the-request-was-lost-before",
+              "label": "The request was lost before it reached the server at all",
+              "why": "Then nothing would have been booked. This case leaves no booking."
+            },
+            {
+              "id": "the-handler-failed-before-it",
+              "label": "The handler failed before it committed anything to the data store",
+              "why": "Then no booking was written. This case also ends without a booking."
+            },
+            {
+              "id": "the-booking-committed-but-the",
+              "label": "The booking committed, but the response was lost on the way back"
+            }
+          ],
+          "answer": "the-booking-committed-but-the",
+          "feedback": "A write can commit while its response is lost, so the client cannot tell the cases apart.",
+          "level": "straightforward"
+        },
+        {
+          "id": "blind-retry",
+          "prompt": "An app automatically sends the same booking POST again after a timeout. What is the main risk?",
+          "options": [
+            {
+              "id": "the-first-attempt-may-have",
+              "label": "The first attempt may have committed, so the retry could book the slot twice."
+            },
+            {
+              "id": "http-forbids-a-client-from",
+              "label": "HTTP forbids a client from ever sending the same request twice.",
+              "why": "A client can resend a request. Whether that is safe depends on the method and the application's contract."
+            },
+            {
+              "id": "the-server-returns-404-because",
+              "label": "The server returns 404 because the first request used up the URL.",
+              "why": "Nothing about the URL is used up by a request. The risk is a repeated effect."
+            }
+          ],
+          "answer": "the-first-attempt-may-have",
+          "feedback": "A retry repeats the write. If the first attempt committed, the effect happens twice.",
+          "level": "intermediate"
+        },
+        {
+          "id": "safe-retry",
+          "prompt": "Which change makes retrying a timed-out booking safe?",
+          "options": [
+            {
+              "id": "waiting-longer-before-sending-the",
+              "label": "Waiting longer before sending the retry, then trying once more",
+              "why": "Waiting does not reveal whether the first attempt committed, so a repeat can still book twice."
+            },
+            {
+              "id": "a-contract-that-lets-the",
+              "label": "A contract that lets the server recognise a repeat and return the first result"
+            },
+            {
+              "id": "limiting-the-app-to-at",
+              "label": "Limiting the app to at most three automatic retries per booking",
+              "why": "A limit bounds how many repeats happen. It does not make any single repeat safe."
+            }
+          ],
+          "answer": "a-contract-that-lets-the",
+          "feedback": "A retry is safe when the method or the contract makes repeats safe, for example by recognising and deduplicating them.",
+          "level": "tricky"
+        }
+      ]
+    },
+    {
+      "id": "review-a-trace",
+      "level": "advanced",
+      "title": "Review a draft trace",
+      "goal": "Check a draft trace of GET /appointments/42 against a short checklist before you write your own.",
+      "refs": [
+        "devtools",
+        "http",
+        "devtools-reference"
+      ],
+      "blocks": [
+        {
+          "heading": "Before you read",
+          "text": "A teammate hands you a four-line trace, and it reads fine at a glance. Would you sign it off?"
+        },
+        {
+          "heading": "In plain words",
+          "text": "Reviewing a trace is a skill of its own. You read a draft against a short checklist and ask, for each line, whether someone could verify it from evidence such as a diagram or a DevTools capture. This is the habit you will need to check your own trace before you finish the assignment."
+        },
+        {
+          "heading": "A four-part review checklist",
+          "list": [
+            "Roles: is it clear who starts each exchange and which way each message goes?",
+            "Statuses: do found, absent and unexpected failure each have the status that fits?",
+            "Evidence: is observed local traffic kept apart from the public HTTPS path, with DNS and TLS shown separately?",
+            "Uncertainty: does it say what a timeout does and does not tell you about a write?"
+          ],
+          "labels": true
+        },
+        {
+          "heading": "The draft to review",
+          "kind": "example",
+          "list": [
+            "Found: GET /appointments/42 returns 200 with JSON.",
+            "Absent: if appointment 42 does not exist, the server returns 500.",
+            "Timeout: if a booking POST times out, the booking failed, so the app retries it.",
+            "Evidence: the DevTools capture of the local demo shows the TLS handshake."
+          ],
+          "labels": true
+        },
+        {
+          "heading": "How to work through it",
+          "text": "Go through the checklist one line at a time and write down what you would change before you answer. Then try the questions below. They cover the kinds of issues your own trace should be checked for."
+        }
+      ],
+      "checks": [
+        {
+          "id": "draft-correct-line",
+          "prompt": "Which line of the draft is correct?",
+          "options": [
+            {
+              "id": "found-get-appointments-42-returns",
+              "label": "Found: GET /appointments/42 returns 200 with JSON"
+            },
+            {
+              "id": "absent-the-server-returns-500",
+              "label": "Absent: the server returns 500",
+              "why": "A missing appointment is an expected outcome, so 404 fits. A 500 is for an unexpected failure."
+            },
+            {
+              "id": "timeout-the-booking-failed-so",
+              "label": "Timeout: the booking failed, so the app retries",
+              "why": "A timeout leaves the outcome unknown. Concluding that it failed is a guess."
+            }
+          ],
+          "answer": "found-get-appointments-42-returns",
+          "feedback": "A found appointment returning 200 with JSON matches the lesson. The other lines each contain an error.",
+          "level": "straightforward"
+        },
+        {
+          "id": "absent-status",
+          "prompt": "What status should the 'Absent' line give?",
+          "options": [
+            {
+              "id": "200-ok",
+              "label": "200 OK",
+              "why": "A 200 reports success with a representation. Here there is no appointment to represent."
+            },
+            {
+              "id": "404-not-found",
+              "label": "404 Not Found"
+            },
+            {
+              "id": "500-internal-server-error",
+              "label": "500 Internal Server Error",
+              "why": "A 500 is for an unexpected failure. A missing appointment is an expected outcome."
+            }
+          ],
+          "answer": "404-not-found",
+          "feedback": "A 404 fits when the server finds no current representation of the target resource.",
+          "level": "intermediate"
+        },
+        {
+          "id": "timeout-line",
+          "prompt": "What is wrong with the 'Timeout' line?",
+          "options": [
+            {
+              "id": "http-never-allows-a-client",
+              "label": "HTTP never allows a client to retry a request that timed out",
+              "why": "Retries are allowed. What matters is whether repeating the request is safe."
+            },
+            {
+              "id": "a-timed-out-post-always",
+              "label": "A timed-out POST always means the booking was committed",
+              "why": "It may or may not have been. The outcome is unknown, which is the whole problem."
+            },
+            {
+              "id": "the-outcome-is-unknown-so",
+              "label": "The outcome is unknown, so calling it failed and retrying could book twice"
+            }
+          ],
+          "answer": "the-outcome-is-unknown-so",
+          "feedback": "A timeout leaves the write outcome unknown. Retrying is safe only if the contract makes repeats safe.",
+          "level": "intermediate"
+        },
+        {
+          "id": "evidence-line",
+          "prompt": "What is wrong with the 'Evidence' line?",
+          "options": [
+            {
+              "id": "nothing-is-wrong-because-every",
+              "label": "Nothing is wrong, because every HTTP request starts with a TLS handshake",
+              "why": "A plain HTTP request has none. TLS applies only when the connection uses HTTPS."
+            },
+            {
+              "id": "devtools-can-only-record-requests",
+              "label": "DevTools can only record requests that go to public websites",
+              "why": "The assignment itself asks you to capture the demo's local requests in DevTools."
+            },
+            {
+              "id": "the-demo-uses-plain-http",
+              "label": "The demo uses plain HTTP on loopback, so its traffic has no TLS handshake to show"
+            }
+          ],
+          "answer": "the-demo-uses-plain-http",
+          "feedback": "Keep observed loopback HTTP apart from the public HTTPS path. DNS and TLS belong in the public diagram.",
+          "level": "tricky"
+        }
       ]
     }
   ]
