@@ -11,6 +11,7 @@ Ported from the design work done in the separate working copy. Progress saved by
 - Dashboard: welcome-back card with the next unfinished step, a "Next up" block after each step, and "Days you've studied" in place of the study streak.
 - Visual redesign with a teal accent, a top navigation bar, and a System, Light or Dark theme choice that is kept in this browser only.
 - Lesson text shows reading time derived from the text instead of hand-written estimates.
+- README and screenshots updated to the new design. The screenshots show made-up progress.
 - Two new curriculum fields: `path` (guided steps) and `assignment.parts`. Day 2 gains four optional sources and Day 1 gains the PostgreSQL transaction-isolation reference.
 
 ## 0.1.3
