@@ -1,4 +1,5 @@
 import express from 'express';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { publicCurriculum } from './curriculum.js';
 import {
@@ -14,7 +15,7 @@ import {
 import { makeBackup, parseBackup } from './backup.js';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
-const contract = fileURLToPath(new URL('../openapi.json', import.meta.url));
+const contract = readFileSync(new URL('../openapi.json', import.meta.url), 'utf8');
 
 export function createApp(store, curriculum) {
   const app = express();
@@ -77,7 +78,7 @@ export function createApp(store, curriculum) {
     res.attachment('system-design-progress.json').json(makeBackup(store.read().state));
   });
   api.put('/backup', (req, res) => mutate(req, res, () => parseBackup(req.body.backup, curriculum)));
-  api.get('/openapi.json', (_req, res) => res.sendFile(contract));
+  api.get('/openapi.json', (_req, res) => res.type('json').send(contract));
   api.use((_req, res) => res.status(404).json({ error: 'Unknown API route.' }));
   app.use('/api', api);
   app.get('/demo/appointments/:id', (req, res) => {
