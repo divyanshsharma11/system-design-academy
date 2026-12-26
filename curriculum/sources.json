@@ -1,4 +1,16 @@
 {
+  "percentiles": {
+    "id": "percentiles",
+    "title": "Comparison of Several Percentile Definitions",
+    "publisher": "CDC National Institute for Occupational Safety and Health",
+    "url": "https://www.cdc.gov/niosh/ocas/pdfs/dps/dp-comppercdef-1219.pdf",
+    "section": "Nearest-rank method",
+    "why": "Explains the percentile calculation used in the lesson's example.",
+    "minutes": 10,
+    "required": false,
+    "status": "Verified",
+    "verifiedOn": "2026-12-14"
+  },
   "sei": {
     "id": "sei",
     "title": "Reasoning About Software Quality Attributes",
@@ -100,12 +112,12 @@
     "title": "RFC 1034 · Domain Names: Concepts and Facilities",
     "publisher": "RFC Editor / Paul Mockapetris",
     "url": "https://www.rfc-editor.org/rfc/rfc1034.html",
-    "section": "§2.4 Elements of the DNS",
-    "why": "Explains resolvers, resource records and cached answers.",
+    "section": "§2.4 Elements of the DNS; the TTL field in §3.6 Resource Records",
+    "why": "Explains resolvers, resource records, cached answers and how long an answer may be kept.",
     "minutes": 8,
     "required": true,
     "status": "Verified",
-    "verifiedOn": "2026-12-12"
+    "verifiedOn": "2026-12-21"
   },
   "tls": {
     "id": "tls",
@@ -124,12 +136,12 @@
     "title": "RFC 9110 · HTTP Semantics",
     "publisher": "IETF / Fielding, Nottingham and Reschke",
     "url": "https://www.rfc-editor.org/rfc/rfc9110.html",
-    "section": "§3.3, §6, §9.2.2, §15.3.1, §15.5.5 and §15.6.1",
-    "why": "Defines messages, retry semantics and status codes.",
+    "section": "§3.3, §3.7, §3.8, §6, §9.2.2, §15.3.1, §15.5.5 and §15.6.1",
+    "why": "Defines client and server roles, intermediaries and caches, messages, retry semantics and status codes.",
     "minutes": 14,
     "required": true,
     "status": "Verified",
-    "verifiedOn": "2026-12-12"
+    "verifiedOn": "2026-12-21"
   },
   "quic": {
     "id": "quic",
@@ -161,10 +173,82 @@
     "publisher": "Chrome for Developers",
     "url": "https://developer.chrome.com/docs/devtools/network/",
     "section": "Inspect a resource's details",
-    "why": "Guides collection of method, URL and status from a localhost request.",
+    "why": "Shows the Network panel's list of requests with each one's status, and its URL when you hover over the name. It does not describe the request method or localhost requests.",
     "minutes": 8,
     "required": true,
     "status": "Verified",
-    "verifiedOn": "2026-12-12"
+    "verifiedOn": "2026-12-21"
+  },
+  "percentiles": {
+    "id": "percentiles",
+    "title": "Comparison of Several Percentile Definitions",
+    "publisher": "CDC National Institute for Occupational Safety and Health",
+    "url": "https://www.cdc.gov/niosh/ocas/pdfs/dps/dp-comppercdef-1219.pdf",
+    "section": "Nearest-rank method, page 5",
+    "why": "Explains the sample percentile calculation in the guided example. This is a preliminary white paper.",
+    "minutes": 10,
+    "required": false,
+    "status": "Verified",
+    "verifiedOn": "2026-12-17"
+  },
+  "isolation": {
+    "id": "isolation",
+    "title": "PostgreSQL Transaction Isolation",
+    "publisher": "PostgreSQL Global Development Group",
+    "url": "https://www.postgresql.org/docs/current/transaction-iso.html",
+    "section": "Read Committed Isolation Level",
+    "why": "Shows why a read inside a transaction does not reserve the row it found missing.",
+    "minutes": 6,
+    "required": false,
+    "status": "Verified",
+    "verifiedOn": "2026-12-17"
+  },
+  "owasp-input": {
+    "id": "owasp-input",
+    "title": "Input Validation Cheat Sheet",
+    "publisher": "OWASP Cheat Sheet Series",
+    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html",
+    "section": "Introduction, Input Validation Strategies, Validate Structured Data and Common Pitfalls",
+    "why": "Someone asks for appointment “abc”. Shows why the server turns that away before using it, and why a check in the browser alone does not count.",
+    "minutes": 3,
+    "required": false,
+    "status": "Verified",
+    "verifiedOn": "2026-12-21"
+  },
+  "owasp-authz": {
+    "id": "owasp-authz",
+    "title": "Authorization Cheat Sheet",
+    "publisher": "OWASP Cheat Sheet Series",
+    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
+    "section": "Validate the Permissions on Every Request; Verify that Authorization Checks are Performed in the Right Location",
+    "why": "A hidden button does not stop someone typing another patient’s appointment number. Shows why the server checks permission on every request.",
+    "minutes": 2,
+    "required": false,
+    "status": "Verified",
+    "verifiedOn": "2026-12-21"
+  },
+  "http-caching": {
+    "id": "http-caching",
+    "title": "RFC 9111 · HTTP Caching",
+    "publisher": "RFC Editor / IETF",
+    "url": "https://www.rfc-editor.org/rfc/rfc9111.html",
+    "section": "§2, §3.5, §4.2 and §5.2.2.7",
+    "why": "Could one patient be shown a saved copy of another patient’s booking? Shows what decides whether a response may be kept, reused or shared.",
+    "minutes": 5,
+    "required": false,
+    "status": "Verified",
+    "verifiedOn": "2026-12-21"
+  },
+  "devtools-reference": {
+    "id": "devtools-reference",
+    "title": "Network features reference",
+    "publisher": "Chrome for Developers",
+    "url": "https://developer.chrome.com/docs/devtools/network/reference",
+    "section": "View a log of requests, including Add or remove columns",
+    "why": "The request method is not among the columns shown by default. Right-click the header of the request table to add Method; your trace needs it.",
+    "minutes": 3,
+    "required": false,
+    "status": "Verified",
+    "verifiedOn": "2026-12-21"
   }
 }

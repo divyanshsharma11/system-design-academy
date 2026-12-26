@@ -47,14 +47,21 @@ function attemptValid(attempt) {
 
 function recordValid(record) {
   return isObject(record) && isList(record.tasks, isId) && unique(record.tasks)
+    && (record.guidedPractice === undefined || (isObject(record.guidedPractice)
+      && Object.entries(record.guidedPractice).every(([id, item]) => isId(id) && isObject(item)
+        && isId(item.answer) && validDate(item.at))))
+    && (record.assignmentParts === undefined || (isObject(record.assignmentParts)
+      && Object.entries(record.assignmentParts).every(([id, item]) => isId(id) && isObject(item)
+        && isText(item.text) && validText(item.text) && validDate(item.at))))
     && validText(record.notes) && validText(record.assignment) && typeof record.selfReviewed === 'boolean'
-    && (!record.selfReviewed || isText(record.assignment)) && nullableReview(record.review)
+    && (!record.selfReviewed || isText(record.assignment) || (isObject(record.assignmentParts)
+      && Object.keys(record.assignmentParts).length > 0)) && nullableReview(record.review)
     && isList(record.attempts, attemptValid) && unique(record.attempts.map(attempt => attempt.id))
     && (record.completedAt === null || (validDate(record.completedAt) && record.attempts.some(attempt => attempt.passed)));
 }
 
 const eventValid = event => isObject(event) && validDate(event.at) && isId(event.lessonId)
-  && ['task', 'notes', 'assignment', 'attempt', 'review', 'complete'].includes(event.type)
+  && ['task', 'notes', 'assignment', 'assignment-part', 'assignment-review', 'attempt', 'review', 'complete', 'guided-practice'].includes(event.type)
   && (event.type !== 'attempt' || scoreValid(event.score));
 
 function importLegacy(data, curriculum) {
